@@ -1,0 +1,12 @@
+# CMake config package of libyang
+#
+# Imported target:
+#   LibYANG::yang                   the libyang library
+#
+# Variables:
+#   LibYANG_VERSION                 SO version of the library, compared by find_package()
+#   LibYANG_PROJECT_VERSION         version of the libyang project
+#   LibYANG_HAVE_CBOR               libyang supports the CBOR data format
+#   LibYANG_YANG_MODULE_DIR         directory with the YANG modules installed by libyang
+#   LibYANG_PLUGINS_DIR_EXTENSIONS  directory with user extension plugins
+#   LibYANG_PLUGINS_DIR_TYPES       directory with user type plugins
