@@ -395,6 +395,10 @@ if(${CMAKE_SYSTEM_NAME} MATCHES "SunOS")
     add_compile_definitions(__EXTENSIONS__)
 endif()
 
+# private dependencies of a static build, for Libs.private of libyang.pc,
+# Requires.private would need their .pc files even for dynamic linking
+set(PC_LIBS_PRIVATE "")
+
 # create static libyang library
 if(NOT BUILD_SHARED_LIBS)
     add_definitions(-DSTATIC)
@@ -422,8 +426,11 @@ else()
         set(CMAKE_DL_LIBS dlfcn-win32::dl)
     endif()
 
-    #link dl
+    #link dl, only the shared library loads plugins
     target_link_libraries(yang ${CMAKE_DL_LIBS})
+    if(NOT WIN32 AND CMAKE_DL_LIBS)
+        string(APPEND PC_LIBS_PRIVATE " -l${CMAKE_DL_LIBS}")
+    endif()
 endif()
 
 if(WIN32)
@@ -447,31 +454,37 @@ set_target_properties(yang PROPERTIES VERSION ${LIBYANG_SOVERSION_FULL} SOVERSIO
 # link math
 if(NOT WIN32)
     target_link_libraries(yang m)
+    string(APPEND PC_LIBS_PRIVATE " -lm")
 endif()
 
 # find pthreads
 set(CMAKE_THREAD_PREFER_PTHREAD TRUE)
 find_package(Threads REQUIRED)
 target_link_libraries(yang ${CMAKE_THREAD_LIBS_INIT})
+if(CMAKE_THREAD_LIBS_INIT)
+    string(APPEND PC_LIBS_PRIVATE " ${CMAKE_THREAD_LIBS_INIT}")
+endif()
 
 # find PCRE2 library
 find_package(PCRE2 10.21 REQUIRED)
 include_directories(${PCRE2_INCLUDE_DIRS})
 target_link_libraries(yang ${PCRE2_LIBRARIES})
+string(APPEND PC_LIBS_PRIVATE " -lpcre2-8")
 
 # link libcbor if found
 if(CBOR_FOUND)
     target_include_directories(yang PRIVATE ${CBOR_INCLUDE_DIR})
     target_link_libraries(yang ${CBOR_LIBRARY})
+    string(APPEND PC_LIBS_PRIVATE " -lcbor")
 endif()
 
 # XXHash include and library
 find_package(XXHash)
 if(XXHASH_FOUND)
     add_definitions(-DLY_XXHASH_SUPPORT)
-    set(PC_XXHASH_LIB libxxhash)
     include_directories(${XXHASH_INCLUDE_DIR})
     target_link_libraries(yang ${XXHASH_LIBRARY})
+    string(APPEND PC_LIBS_PRIVATE " -lxxhash")
     message(STATUS "Hash algorithm: xxhash")
     if (HAVE_XXH3_64BITS_WITHSEED)
         # for 32-bit system compatibility, this may not be available there, so use XXH32 instead
@@ -493,23 +506,11 @@ install(DIRECTORY "${PROJECT_SOURCE_DIR}/modules/" DESTINATION ${YANG_MODULE_DIR
 install(TARGETS yang DESTINATION ${CMAKE_INSTALL_LIBDIR})
 install(FILES ${headers} ${g_headers} DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/libyang)
 
-find_package(PkgConfig)
-if(PKG_CONFIG_FOUND)
-    # generate and install pkg-config file
-    configure_file("libyang.pc.in" "libyang.pc" @ONLY)
-    install(FILES "${CMAKE_CURRENT_BINARY_DIR}/libyang.pc" DESTINATION "${CMAKE_INSTALL_LIBDIR}/pkgconfig")
-    # check that pkg-config includes the used path
-    execute_process(COMMAND ${PKG_CONFIG_EXECUTABLE} --variable pc_path pkg-config RESULT_VARIABLE RETURN OUTPUT_VARIABLE PC_PATH ERROR_QUIET)
-    if(RETURN EQUAL 0)
-    string(STRIP "${PC_PATH}" PC_PATH)
-    set(PC_PATH "${PC_PATH}:$ENV{PKG_CONFIG_PATH}")
-        string(REGEX MATCH "${CMAKE_INSTALL_PREFIX}/${CMAKE_INSTALL_LIBDIR}/pkgconfig" SUBSTR "${PC_PATH}")
-        string(LENGTH "${SUBSTR}" SUBSTR_LEN)
-        if(SUBSTR_LEN EQUAL 0)
-            message(WARNING "pkg-config will not detect the new package after installation, adjust PKG_CONFIG_PATH using \"export PKG_CONFIG_PATH=\${PKG_CONFIG_PATH}:${CMAKE_INSTALL_PREFIX}/${CMAKE_INSTALL_LIBDIR}/pkgconfig\".")
-        endif()
-    endif()
-endif()
+string(STRIP "${PC_LIBS_PRIVATE}" PC_LIBS_PRIVATE)
+
+# generate and install pkg-config file
+configure_file("libyang.pc.in" "libyang.pc" @ONLY)
+install(FILES "${CMAKE_CURRENT_BINARY_DIR}/libyang.pc" DESTINATION "${CMAKE_INSTALL_LIBDIR}/pkgconfig")
 
 # tests
 if(ENABLE_TESTS)
