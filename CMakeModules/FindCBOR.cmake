@@ -35,3 +35,6 @@ find_library(CBOR_LIBRARY
 
 include(FindPackageHandleStandardArgs)
 find_package_handle_standard_args(CBOR FOUND_VAR CBOR_FOUND REQUIRED_VARS CBOR_INCLUDE_DIR CBOR_LIBRARY)
+
+# show the CBOR_INCLUDE_DIR and CBOR_LIBRARY variables only in the advanced view
+mark_as_advanced(CBOR_INCLUDE_DIR CBOR_LIBRARY)
