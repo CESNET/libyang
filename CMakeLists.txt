@@ -419,10 +419,10 @@ if(NOT BUILD_SHARED_LIBS)
 
     set(CMAKE_EXE_LINK_DYNAMIC_C_FLAGS)       # remove -Wl,-Bdynamic
     set(CMAKE_EXE_LINK_DYNAMIC_CXX_FLAGS)
-    add_library(yang STATIC ${libsrc} ${compatsrc})
+    add_library(yang STATIC ${libsrc})
 else()
     set(CMAKE_POSITION_INDEPENDENT_CODE TRUE)
-    add_library(yang SHARED ${libsrc} ${compatsrc})
+    add_library(yang SHARED ${libsrc})
     if(NOT WIN32)
         set_target_properties(yang PROPERTIES COMPILE_FLAGS "-fvisibility=hidden")
     endif()
@@ -437,6 +437,9 @@ else()
     target_link_libraries(yang PRIVATE ${CMAKE_DL_LIBS})
 endif()
 
+# compat functions, hidden in the shared library
+target_link_libraries(yang PRIVATE yangcompat)
+
 if(WIN32)
     find_path(DIRENT_INCLUDE_DIR NAMES dirent.h REQUIRED)
     message(STATUS "Found <dirent.h> at ${DIRENT_INCLUDE_DIR}")
@@ -445,6 +448,7 @@ if(WIN32)
         ${CMAKE_CURRENT_SOURCE_DIR}/compat/posix-shims
         ${DIRENT_INCLUDE_DIR})
 
+    target_include_directories(yangcompat PRIVATE ${COMPAT_POSIX_INCLUDES})
     target_include_directories(yang PRIVATE ${COMPAT_POSIX_INCLUDES})
     include_directories(${COMPAT_POSIX_INCLUDES})
 
@@ -462,11 +466,12 @@ if(NOT WIN32)
     string(APPEND PC_LIBS_PRIVATE " -lm")
 endif()
 
-# find pthreads
+# link pthreads
 set(CMAKE_THREAD_PREFER_PTHREAD TRUE)
 find_package(Threads REQUIRED)
-target_link_libraries(yang PRIVATE ${CMAKE_THREAD_LIBS_INIT})
+target_link_libraries(yang PRIVATE Threads::Threads)
 if(CMAKE_THREAD_LIBS_INIT)
+    # the thread library flag for the .pc file
     string(APPEND PC_LIBS_PRIVATE " ${CMAKE_THREAD_LIBS_INIT}")
 endif()
 
