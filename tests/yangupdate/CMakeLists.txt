@@ -4,6 +4,12 @@ set(format_sources
     ${CMAKE_CURRENT_SOURCE_DIR}/*/*.c
     PARENT_SCOPE)
 
+if(CMAKE_VERSION VERSION_LESS 3.15)
+    # yangupdate links the libyang objects, available since CMake 3.15
+    message(STATUS "yangupdate tests disabled - requires CMake 3.15")
+    return()
+endif()
+
 function(lyu_add_test)
     set(YANGUPDATE_PLUGINS_DIR ${CMAKE_CURRENT_SOURCE_DIR}/${ARGV0}/plugins)
     set(YANGUPDATE_TEST_LIB yutest_${ARGV0}_lib)
