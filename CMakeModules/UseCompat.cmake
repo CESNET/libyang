@@ -19,9 +19,6 @@ include(CheckFunctionExists)
 include(CheckIncludeFile)
 include(TestBigEndian)
 include(CheckStructHasMember)
-if(POLICY CMP0075)
-    cmake_policy(SET CMP0075 NEW)
-endif()
 
 macro(USE_COMPAT)
     # compatibility checks
@@ -44,9 +41,13 @@ macro(USE_COMPAT)
 
     set(CMAKE_THREAD_PREFER_PTHREAD TRUE)
     find_package(Threads)
-    list(APPEND CMAKE_REQUIRED_LIBRARIES ${CMAKE_THREAD_LIBS_INIT})
+    if(CMAKE_THREAD_LIBS_INIT)
+        list(APPEND CMAKE_REQUIRED_LIBRARIES ${CMAKE_THREAD_LIBS_INIT})
+    endif()
     check_function_exists(pthread_mutex_timedlock HAVE_PTHREAD_MUTEX_TIMEDLOCK)
-    list(REMOVE_ITEM CMAKE_REQUIRED_LIBRARIES ${CMAKE_THREAD_LIBS_INIT} "") # cmake <= 3.19 needs at least one item
+    if(CMAKE_THREAD_LIBS_INIT)
+        list(REMOVE_ITEM CMAKE_REQUIRED_LIBRARIES ${CMAKE_THREAD_LIBS_INIT})
+    endif()
 
     test_big_endian(IS_BIG_ENDIAN)
 
