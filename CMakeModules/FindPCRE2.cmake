@@ -68,7 +68,7 @@ else()
 
     set(PCRE2_INCLUDE_DIRS ${PCRE2_INCLUDE_DIR})
     set(PCRE2_LIBRARIES ${PCRE2_LIBRARY})
-    mark_as_advanced(PCRE2_INCLUDE_DIRS PCRE2_LIBRARIES)
+    mark_as_advanced(PCRE2_INCLUDE_DIR PCRE2_LIBRARY)
 
     # Handle the QUIETLY and REQUIRED arguments and set PCRE2_FOUND to TRUE if all listed variables are TRUE.
     find_package_handle_standard_args(PCRE2 FOUND_VAR PCRE2_FOUND
