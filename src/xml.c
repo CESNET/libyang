@@ -158,6 +158,29 @@ lyxml_logval_instrexp(struct lyxml_ctx *xmlctx, const char *param)
 }
 
 /**
+ * @brief Get the length of the input data to print in an error message.
+ *
+ * @param[in] xmlctx XML parser.
+ * @param[in] offset Offset of the printed data before the current input position.
+ * @param[in] max Maximum length to print.
+ * @return Length to use with the "%.*s" format.
+ */
+static int
+lyxml_logval_len(const struct lyxml_ctx *xmlctx, uint32_t offset, uint32_t max)
+{
+    size_t len = max;
+
+    if (xmlctx->in->bounded) {
+        len = xmlctx->in->length - (xmlctx->in->current - xmlctx->in->start) + offset;
+        if (len > max) {
+            len = max;
+        }
+    }
+
+    return (int)len;
+}
+
+/**
  * @brief Ignore and skip any characters until the delim of the size delim_len is read, including the delim
  *
  * @param[in] xmlctx XML parser context to provide input handler and libyang context
@@ -173,18 +196,22 @@ skip_section(struct lyxml_ctx *xmlctx, const char *delim, uint32_t delim_len, co
     register const char *input, *a, *b;
     uint64_t parsed = 0, newlines = 0;
 
-    for (input = xmlctx->in->current; *input; ++input, ++parsed) {
+    for (input = xmlctx->in->current; ; ++input, ++parsed) {
+        LY_CHECK_RET(lyxml_check_read(xmlctx, parsed + 1));
+        if (!*input) {
+            break;
+        }
+
         if (*input != *delim) {
             if (*input == '\n') {
                 ++newlines;
             }
-            LY_CHECK_RET(lyxml_check_read(xmlctx, parsed));
             continue;
         }
         a = input;
         b = delim;
         for (i = 0; i < delim_len; ++i) {
-            LY_CHECK_RET(lyxml_check_read(xmlctx, parsed + i));
+            LY_CHECK_RET(lyxml_check_read(xmlctx, parsed + i + 1));
 
             if (*a++ != *b++) {
                 break;
@@ -228,7 +255,8 @@ lyxml_parse_identifier(struct lyxml_ctx *xmlctx, const char **start, const char 
     /* check NameStartChar (minus colon) */
     LY_CHECK_RET(lyxml_get_utf8(xmlctx, &c, &parsed));
     if (!is_xmlqnamestartchar(c)) {
-        LOGVAL(xmlctx->ctx, NULL, LYVE_SYNTAX, "Identifier \"%s\" starts with an invalid character.", xmlctx->in->current);
+        LOGVAL(xmlctx->ctx, NULL, LYVE_SYNTAX, "Identifier \"%.*s\" starts with an invalid character.",
+                lyxml_logval_len(xmlctx, 0, LY_VCODE_INSTREXP_MAXLEN), xmlctx->in->current);
         return LY_EVALID;
     }
 
@@ -438,7 +466,8 @@ lyxml_skip_until_end_or_after_otag(struct lyxml_ctx *xmlctx)
                 LOGVAL(ctx, NULL, LY_VCODE_NSUPP, "Document Type Declaration");
                 return LY_EVALID;
             } else {
-                LOGVAL(ctx, NULL, LYVE_SYNTAX, "Unknown XML section \"%.20s\".", &xmlctx->in->current[-2]);
+                LOGVAL(ctx, NULL, LYVE_SYNTAX, "Unknown XML section \"%.*s\".",
+                        lyxml_logval_len(xmlctx, 2, LY_VCODE_INSTREXP_MAXLEN), &xmlctx->in->current[-2]);
                 return LY_EVALID;
             }
             LY_CHECK_RET(skip_section(xmlctx, endtag, endtag_len, sectname));
@@ -641,7 +670,7 @@ lyxml_parse_value_reference(struct lyxml_ctx *xmlctx, char *buf, uint32_t *len)
         } else {
             LOGVAL(ctx, NULL, LYVE_SYNTAX,
                     "Entity reference \"%.*s\" not supported, only predefined references allowed.",
-                    10, &xmlctx->in->current[-1]);
+                    lyxml_logval_len(xmlctx, 1, 10), &xmlctx->in->current[-1]);
             goto error;
         }
     }

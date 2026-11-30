@@ -771,7 +771,8 @@ lyplg_type_lypath_new(const struct ly_ctx *ctx, const char *value, uint32_t valu
     e = (struct ly_err_item *)ly_err_last(ctx);
 
     /* parse the value */
-    ret = ly_path_parse(ctx, ctx_node, value, value_len, 0, LY_PATH_BEGIN_ABSOLUTE, prefix_opt, LY_PATH_PRED_SIMPLE, &exp);
+    ret = ly_path_parse(ctx, ctx_node, value_len ? value : "", value_len, 0, LY_PATH_BEGIN_ABSOLUTE, prefix_opt,
+            LY_PATH_PRED_SIMPLE, &exp);
     if (ret) {
         err_fmt = "Invalid instance-identifier \"%.*s\" value - syntax error%s%s";
         goto cleanup;

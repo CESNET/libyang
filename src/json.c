@@ -15,7 +15,6 @@
 
 #include <assert.h>
 #include <ctype.h>
-#include <errno.h>
 #include <inttypes.h>
 #include <stdlib.h>
 #include <string.h>
@@ -481,7 +480,7 @@ lyjson_number_is_zero(const char *in, const char *end)
         in++;
         assert(in < end);
     }
-    if ((in[0] == '0') && (in[1] == '.')) {
+    if ((in[0] == '0') && (in + 1 < end) && (in[1] == '.')) {
         in += 2;
         if (!(in < end)) {
             return 1;
@@ -603,7 +602,7 @@ lyjson_exp_number(const struct ly_ctx *ctx, const char *in, const char *exponent
     /* Final position of decimal point in the buf. */
     int32_t dp_position;
     /* Exponent as integer. */
-    long long e_val;
+    int64_t e_val;
     /* Byte for the decimal point. */
     int8_t dot;
     /* Required additional byte for the minus sign. */
@@ -621,10 +620,8 @@ lyjson_exp_number(const struct ly_ctx *ctx, const char *in, const char *exponent
         return LY_EVALID;
     }
 
-    /* Convert exponent. */
-    errno = 0;
-    e_val = strtoll(exponent + 1, NULL, LY_BASE_DEC);
-    if (errno || (e_val > UINT16_MAX) || (e_val < -UINT16_MAX)) {
+    /* Convert exponent, the input may not be terminated. */
+    if (ly_parse_int(exponent + 1, (in + total_len) - (exponent + 1), -UINT16_MAX, UINT16_MAX, LY_BASE_DEC, &e_val)) {
         LOGVAL(ctx, NULL, LYVE_SEMANTICS, "Exponent out-of-bounds in a JSON Number value (%.*s).", (int)total_len, in);
         return LY_EVALID;
     }
