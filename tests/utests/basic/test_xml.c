@@ -412,6 +412,34 @@ test_simple_xml(void **state)
     tree = NULL;
 }
 
+/**
+ * @brief Parse XML data from an exactly-sized buffer that is not NULL-terminated.
+ *
+ * @param[in] ctx Context to use.
+ * @param[in] str Data to parse, copied into the buffer.
+ * @param[out] tree Parsed data tree.
+ * @return LY_ERR value.
+ */
+static LY_ERR
+parse_chunk(struct ly_ctx *ctx, const char *str, struct lyd_node **tree)
+{
+    LY_ERR rc;
+    struct ly_in *in;
+    uint32_t len = strlen(str);
+    char *chunk;
+
+    chunk = malloc(len);
+    assert_non_null(chunk);
+    memcpy(chunk, str, len);
+
+    assert_int_equal(LY_SUCCESS, ly_in_new_memory_chunk(chunk, len, &in));
+    rc = lyd_parse_data(ctx, NULL, in, LYD_XML, 0, LYD_VALIDATE_PRESENT, tree);
+    ly_in_free(in, 0);
+    free(chunk);
+
+    return rc;
+}
+
 static void
 test_bound_input(void **state)
 {
@@ -493,6 +521,23 @@ test_bound_input(void **state)
     assert_int_equal(LY_EVALID, lyd_parse_data(ctx, NULL, in, LYD_XML, 0, LYD_VALIDATE_PRESENT, &tree));
     ly_in_free(in, 0);
     CHECK_LOG_CTX("Unexpected end-of-input.", NULL, 1);
+
+    /* sections ending with the input, use a buffer with no terminating byte at all */
+    assert_int_equal(LY_EVALID, parse_chunk(ctx, "<!-- comment", &tree));
+    CHECK_LOG_CTX("Unexpected end-of-input.", NULL, 1);
+
+    assert_int_equal(LY_EVALID, parse_chunk(ctx, "<!-- comment --", &tree));
+    CHECK_LOG_CTX("Unexpected end-of-input.", NULL, 1);
+
+    assert_int_equal(LY_EVALID, parse_chunk(ctx, "<?pi data?", &tree));
+    CHECK_LOG_CTX("Unexpected end-of-input.", NULL, 1);
+
+    /* error messages printing the input that ends with it */
+    assert_int_equal(LY_EVALID, parse_chunk(ctx, "<!NONSENSE", &tree));
+    CHECK_LOG_CTX("Unknown XML section \"<!NONSENSE\".", NULL, 1);
+
+    assert_int_equal(LY_EVALID, parse_chunk(ctx, "<¢", &tree));
+    CHECK_LOG_CTX("Identifier \"¢\" starts with an invalid character.", NULL, 1);
 }
 
 int

@@ -638,6 +638,34 @@ test_array(void **state)
     CHECK_LOG_CTX("Invalid character sequence \", null]}\", expected a JSON value.", NULL, 1);
 }
 
+/**
+ * @brief Parse JSON data from an exactly-sized buffer that is not NULL-terminated.
+ *
+ * @param[in] ctx Context to use.
+ * @param[in] str Data to parse, copied into the buffer.
+ * @param[out] tree Parsed data tree.
+ * @return LY_ERR value.
+ */
+static LY_ERR
+parse_chunk(struct ly_ctx *ctx, const char *str, struct lyd_node **tree)
+{
+    LY_ERR rc;
+    struct ly_in *in;
+    uint32_t len = strlen(str);
+    char *chunk;
+
+    chunk = malloc(len);
+    assert_non_null(chunk);
+    memcpy(chunk, str, len);
+
+    assert_int_equal(LY_SUCCESS, ly_in_new_memory_chunk(chunk, len, &in));
+    rc = lyd_parse_data(ctx, NULL, in, LYD_JSON, 0, LYD_VALIDATE_PRESENT, tree);
+    ly_in_free(in, 0);
+    free(chunk);
+
+    return rc;
+}
+
 static void
 test_bound_input(void **state)
 {
@@ -653,6 +681,12 @@ test_bound_input(void **state)
             " }"
             " leaf emp {"
             "    type empty;"
+            " }"
+            " leaf num {"
+            "    type int32;"
+            " }"
+            " leaf iid {"
+            "    type instance-identifier;"
             " }"
             "}";
 
@@ -733,6 +767,21 @@ test_bound_input(void **state)
     assert_int_equal(LY_EVALID, lyd_parse_data(ctx, NULL, in, LYD_JSON, 0, LYD_VALIDATE_PRESENT, &tree));
     ly_in_free(in, 0);
     CHECK_LOG_CTX("Unexpected end-of-input.", NULL, 1);
+
+    /* values ending with the input, use a buffer with no terminating byte at all */
+    assert_int_equal(LY_EVALID, parse_chunk(ctx, "{\"test:num\":0", &tree));
+    CHECK_LOG_CTX("Unexpected end-of-input.", NULL, 1);
+
+    assert_int_equal(LY_EVALID, parse_chunk(ctx, "{\"test:num\":1e2", &tree));
+    CHECK_LOG_CTX("Unexpected end-of-input.", NULL, 1);
+
+    /* zero-length object member name and value */
+    assert_int_equal(LY_EVALID, parse_chunk(ctx, "{\"\":true}", &tree));
+    CHECK_LOG_CTX("Top-level object member \"\" must be namespace-qualified.", NULL, 1);
+
+    assert_int_equal(LY_EVALID, parse_chunk(ctx, "{\"test:iid\":\"\"}", &tree));
+    CHECK_LOG_CTX("Invalid instance-identifier \"\" value - syntax error: XPath \"\" was expected to be absolute.",
+            "/test:iid", 1);
 }
 
 int

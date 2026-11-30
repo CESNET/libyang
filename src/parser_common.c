@@ -179,9 +179,14 @@ lyd_parser_get_snode(struct lyd_ctx *lydctx, ly_bool is_attr, const char *prefix
     if (!prefix_len) {
         prefix = NULL;
     }
-    r = lys_find_child_node(parent ? LYD_CTX(parent) : lydctx->data_ctx->ctx, sparent, mod, prefix, prefix_len,
-            LY_VALUE_JSON, NULL, name, name_len, getnext_opts, snode, ext);
-    LY_CHECK_RET(r && (r != LY_ENOT), r);
+    if (!name_len) {
+        /* no schema node has an empty name and ::lys_find_child_node() would take the name for NULL-terminated */
+        r = LY_ENOT;
+    } else {
+        r = lys_find_child_node(parent ? LYD_CTX(parent) : lydctx->data_ctx->ctx, sparent, mod, prefix, prefix_len,
+                LY_VALUE_JSON, NULL, name, name_len, getnext_opts, snode, ext);
+        LY_CHECK_RET(r && (r != LY_ENOT), r);
+    }
 
     if (!r) {
         /* check that schema node is valid and can be used but rely on that implicitly for extensions */
