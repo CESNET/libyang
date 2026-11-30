@@ -8,9 +8,8 @@ set(format_sources
     ${CMAKE_CURRENT_SOURCE_DIR}/*.c
     PARENT_SCOPE)
 
-add_executable(yangre ${resrc} ${compatsrc})
-# the compat sources may call pthread functions
-target_link_libraries(yangre yang ${CMAKE_THREAD_LIBS_INIT})
+add_executable(yangre ${resrc})
+target_link_libraries(yangre yang yangcompat)
 install(TARGETS yangre DESTINATION ${CMAKE_INSTALL_BINDIR})
 install(FILES ${PROJECT_SOURCE_DIR}/tools/re/yangre.1 DESTINATION ${CMAKE_INSTALL_MANDIR}/man1)
 target_include_directories(yangre BEFORE PRIVATE ${PROJECT_BINARY_DIR})

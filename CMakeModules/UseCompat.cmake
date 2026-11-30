@@ -1,9 +1,7 @@
 # - Use compat library providing various functions and macros that may be missing on some systems
 # Once done this will define
 #
-# compatsrc - sources to add to compilation
-#
-# Additionally, "compat.h" include directory is added and can be included.
+# yangcompat - OBJECT library with the compat functions, carrying the "compat.h" include directory
 #
 # Author Michal Vasko <mvasko@cesnet.cz>
 #  Copyright (c) 2021 CESNET, z.s.p.o.
@@ -40,7 +38,7 @@ macro(USE_COMPAT)
     check_symbol_exists(get_current_dir_name "unistd.h" HAVE_GET_CURRENT_DIR_NAME)
 
     set(CMAKE_THREAD_PREFER_PTHREAD TRUE)
-    find_package(Threads)
+    find_package(Threads REQUIRED)
     if(CMAKE_THREAD_LIBS_INIT)
         list(APPEND CMAKE_REQUIRED_LIBRARIES ${CMAKE_THREAD_LIBS_INIT})
     endif()
@@ -72,14 +70,23 @@ macro(USE_COMPAT)
     list(REMOVE_ITEM CMAKE_REQUIRED_DEFINITIONS -D__BSD_VISIBLE=1)
     list(REMOVE_ITEM CMAKE_REQUIRED_DEFINITIONS -D_DEFAULT_SOURCE)
 
-    # header and source file (adding the source directly allows for hiding its symbols)
+    # compat.h
     configure_file(${PROJECT_SOURCE_DIR}/compat/compat.h.in ${PROJECT_BINARY_DIR}/compat/compat.h @ONLY)
-    include_directories(${PROJECT_BINARY_DIR}/compat)
-    set(compatsrc ${PROJECT_SOURCE_DIR}/compat/compat.c)
     if(WIN32)
         include_directories(${PROJECT_SOURCE_DIR}/compat/posix-shims)
     endif()
+
+    # compat functions, hidden so that a shared library does not export them
+    add_library(yangcompat OBJECT ${PROJECT_SOURCE_DIR}/compat/compat.c)
     if(NOT HAVE_STRPTIME)
-        set(compatsrc ${compatsrc} ${PROJECT_SOURCE_DIR}/compat/strptime.c)
+        target_sources(yangcompat PRIVATE ${PROJECT_SOURCE_DIR}/compat/strptime.c)
     endif()
+    target_include_directories(yangcompat PUBLIC ${PROJECT_BINARY_DIR}/compat)
+    set_target_properties(yangcompat PROPERTIES POSITION_INDEPENDENT_CODE ON)
+    if(NOT WIN32)
+        set_target_properties(yangcompat PROPERTIES COMPILE_FLAGS "-fvisibility=hidden")
+    endif()
+
+    # the compat functions call pthread functions
+    target_link_libraries(yangcompat PUBLIC Threads::Threads)
 endmacro()
