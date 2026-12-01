@@ -29,6 +29,7 @@
 #endif
 
 #define PCRE2_CODE_UNIT_WIDTH 8
+#define LY_PCRE2_MOCK
 #include <pcre2.h>
 
 #include <assert.h>
