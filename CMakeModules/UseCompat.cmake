@@ -2,6 +2,7 @@
 # Once done this will define
 #
 # yangcompat - OBJECT library with the compat functions, carrying the "compat.h" include directory
+#              and, on Windows, the POSIX header shims
 #
 # Author Michal Vasko <mvasko@cesnet.cz>
 #  Copyright (c) 2021 CESNET, z.s.p.o.
@@ -72,9 +73,6 @@ macro(USE_COMPAT)
 
     # compat.h
     configure_file(${PROJECT_SOURCE_DIR}/compat/compat.h.in ${PROJECT_BINARY_DIR}/compat/compat.h @ONLY)
-    if(WIN32)
-        include_directories(${PROJECT_SOURCE_DIR}/compat/posix-shims)
-    endif()
 
     # compat functions, hidden so that a shared library does not export them
     add_library(yangcompat OBJECT ${PROJECT_SOURCE_DIR}/compat/compat.c)
@@ -82,6 +80,12 @@ macro(USE_COMPAT)
         target_sources(yangcompat PRIVATE ${PROJECT_SOURCE_DIR}/compat/strptime.c)
     endif()
     target_include_directories(yangcompat PUBLIC ${PROJECT_BINARY_DIR}/compat)
+    if(WIN32)
+        # POSIX headers missing on Windows
+        find_path(DIRENT_INCLUDE_DIR NAMES dirent.h REQUIRED)
+        message(STATUS "Found <dirent.h> at ${DIRENT_INCLUDE_DIR}")
+        target_include_directories(yangcompat PUBLIC ${PROJECT_SOURCE_DIR}/compat/posix-shims ${DIRENT_INCLUDE_DIR})
+    endif()
     set_target_properties(yangcompat PROPERTIES POSITION_INDEPENDENT_CODE ON)
     if(NOT WIN32)
         set_target_properties(yangcompat PROPERTIES COMPILE_FLAGS "-fvisibility=hidden")
@@ -89,4 +93,8 @@ macro(USE_COMPAT)
 
     # the compat functions call pthread functions
     target_link_libraries(yangcompat PUBLIC Threads::Threads)
+    if(WIN32)
+        find_package(pthreads REQUIRED)
+        target_link_libraries(yangcompat PUBLIC PThreads4W::PThreads4W)
+    endif()
 endmacro()
