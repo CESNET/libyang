@@ -444,20 +444,8 @@ endif()
 target_link_libraries(yang PRIVATE yangcompat)
 
 if(WIN32)
-    find_path(DIRENT_INCLUDE_DIR NAMES dirent.h REQUIRED)
-    message(STATUS "Found <dirent.h> at ${DIRENT_INCLUDE_DIR}")
-
-    set(COMPAT_POSIX_INCLUDES
-        ${CMAKE_CURRENT_SOURCE_DIR}/compat/posix-shims
-        ${DIRENT_INCLUDE_DIR})
-
-    target_include_directories(yangcompat PRIVATE ${COMPAT_POSIX_INCLUDES})
-    target_include_directories(yang PRIVATE ${COMPAT_POSIX_INCLUDES})
-    include_directories(${COMPAT_POSIX_INCLUDES})
-
-    find_package(pthreads REQUIRED)
     # ws2_32 is public, ly_config.h includes winsock2.h
-    target_link_libraries(yang PRIVATE PThreads4W::PThreads4W PUBLIC ws2_32)
+    target_link_libraries(yang PUBLIC ws2_32)
 endif()
 
 set_target_properties(yang PROPERTIES VERSION ${LIBYANG_SOVERSION_FULL} SOVERSION ${LIBYANG_SOVERSION})
