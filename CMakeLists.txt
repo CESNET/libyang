@@ -454,7 +454,7 @@ if(WIN32)
 
     find_package(pthreads REQUIRED)
     # ws2_32 is public, ly_config.h includes winsock2.h
-    target_link_libraries(yang PRIVATE PThreads4W::PThreads4W shlwapi.lib PUBLIC ws2_32)
+    target_link_libraries(yang PRIVATE PThreads4W::PThreads4W PUBLIC ws2_32)
 endif()
 
 set_target_properties(yang PROPERTIES VERSION ${LIBYANG_SOVERSION_FULL} SOVERSION ${LIBYANG_SOVERSION})
