@@ -71,7 +71,7 @@ static struct internal_modules_s {
     {"ietf-datastores", "2018-02-14", 1},
     {"ietf-yang-library", IETF_YANG_LIB_REV, 1},
     {"ietf-yang-library-status", "2025-09-16", 1},
-    {"ietf-yang-library-augmentedby", "2025-05-28", 1},
+    {"ietf-yang-library-augmentedby", "2026-08-26", 1},
     {"ietf-yang-library-semver", "2025-09-29", 1}
 };
 
