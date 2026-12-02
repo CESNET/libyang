@@ -1521,6 +1521,7 @@ lyd_val_uniq_list_equal(void *val1_p, void *val2_p, ly_bool UNUSED(mod), void *c
 {
     const struct ly_ctx *ctx;
     struct lysc_node_list *slist;
+    struct lysc_node_leaf *uniq;
     struct lyd_node *diter, *first, *second;
     const char *val1, *val2, *canon1, *canon2;
     char *path1, *path2, *uniq_str, *ptr;
@@ -1550,31 +1551,31 @@ lyd_val_uniq_list_equal(void *val1_p, void *val2_p, ly_bool UNUSED(mod), void *c
     LYA_FOR(slist->uniques, u) {
 uniquecheck:
         LYA_FOR(slist->uniques[u], v) {
+            uniq = slist->uniques[u][v];
+
             /* first */
             canon1 = NULL;
             val1 = NULL;
-            diter = lyd_val_uniq_find_leaf(slist->uniques[u][v], first);
+            diter = lyd_val_uniq_find_leaf(uniq, first);
             if (diter) {
                 val1 = lyd_get_value(diter);
-            } else if (slist->uniques[u][v]->dflt.str) {
+            } else if (uniq->dflt.str) {
                 /* use canonical default value */
-                lyd_value_validate3(ctx, ((struct lysc_node_leaf *)first->schema)->type, slist->uniques[u][v]->dflt.str,
-                        strlen(slist->uniques[u][v]->dflt.str), LY_VALUE_SCHEMA_RESOLVED,
-                        slist->uniques[u][v]->dflt.prefixes, LYD_HINT_SCHEMA, NULL, NULL, NULL, first->schema, 1, NULL, &canon1);
+                lyd_value_validate3(ctx, uniq->type, uniq->dflt.str, strlen(uniq->dflt.str), LY_VALUE_SCHEMA_RESOLVED,
+                        uniq->dflt.prefixes, LYD_HINT_SCHEMA, NULL, NULL, NULL, &uniq->node, 1, NULL, &canon1);
                 val1 = canon1;
             }
 
             /* second */
             canon2 = NULL;
             val2 = NULL;
-            diter = lyd_val_uniq_find_leaf(slist->uniques[u][v], second);
+            diter = lyd_val_uniq_find_leaf(uniq, second);
             if (diter) {
                 val2 = lyd_get_value(diter);
-            } else if (slist->uniques[u][v]->dflt.str) {
+            } else if (uniq->dflt.str) {
                 /* use canonical default value */
-                lyd_value_validate3(ctx, ((struct lysc_node_leaf *)second->schema)->type, slist->uniques[u][v]->dflt.str,
-                        strlen(slist->uniques[u][v]->dflt.str), LY_VALUE_SCHEMA_RESOLVED,
-                        slist->uniques[u][v]->dflt.prefixes, LYD_HINT_SCHEMA, NULL, NULL, NULL, second->schema, 1, NULL, &canon2);
+                lyd_value_validate3(ctx, uniq->type, uniq->dflt.str, strlen(uniq->dflt.str), LY_VALUE_SCHEMA_RESOLVED,
+                        uniq->dflt.prefixes, LYD_HINT_SCHEMA, NULL, NULL, NULL, &uniq->node, 1, NULL, &canon2);
                 val2 = canon2;
             }
 
