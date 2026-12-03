@@ -1,7 +1,7 @@
 if(WIN32)
     cmake_minimum_required(VERSION 3.22.0)
 else()
-    cmake_minimum_required(VERSION 2.8.12...3.28.1)
+    cmake_minimum_required(VERSION 3.12...3.28.1)
 endif()
 
 # force out-of-source build
@@ -20,6 +20,7 @@ include(ABICheck)
 include(SourceFormat)
 include(GenDoc)
 include(GenCoverage)
+include(GenConfigPackage)
 include(CheckIncludeFile)
 
 # set default build type if not specified by user
@@ -80,7 +81,9 @@ else()
     set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -Wall -Wextra -Wpedantic -std=c11")
 endif()
 
-include_directories(${PROJECT_BINARY_DIR} ${PROJECT_BINARY_DIR}/libyang ${PROJECT_SOURCE_DIR}/src ${PROJECT_SOURCE_DIR}/src/plugins_exts)
+include_directories(${PROJECT_BINARY_DIR}
+    ${PROJECT_BINARY_DIR}/include ${PROJECT_BINARY_DIR}/include/libyang
+    ${PROJECT_SOURCE_DIR}/src ${PROJECT_SOURCE_DIR}/src/plugins_exts)
 
 # type plugins are separate because they have their documentation generated
 set(type_plugins
@@ -205,6 +208,7 @@ set(internal_headers
     src/hash_table_internal.h
     src/in_internal.h
     src/json.h
+    src/lcbor.h
     src/lyb.h
     src/out_internal.h
     src/parser_internal.h
@@ -235,7 +239,7 @@ set(doxy_files
     doc/transition_3_4.dox
     doc/transition_4_5.dox
     ${headers}
-    ${PROJECT_BINARY_DIR}/libyang/version.h
+    ${PROJECT_BINARY_DIR}/include/libyang/version.h
     ${type_plugins})
 
 # project (doxygen) logo
@@ -342,11 +346,11 @@ endif()
 
 find_package(CBOR)
 if(CBOR_FOUND)
-    set(LY_HAVE_CBOR 1)
+    set(LY_HAVE_CBOR TRUE)
     list(APPEND libsrc src/parser_cbor.c src/lcbor.c src/printer_cbor.c)
-    list(APPEND headers src/lcbor.h)
     list(APPEND format_sources src/parser_cbor.c src/lcbor.h src/lcbor.c src/printer_cbor.c)
 else()
+    set(LY_HAVE_CBOR FALSE)
     message(STATUS "libcbor not found, CBOR support disabled")
 endif()
 
@@ -371,10 +375,13 @@ if(LY_HAVE_REGEX_H)
     check_symbol_exists(REG_STARTEND "regex.h" HAVE_REG_STARTEND)
 endif()
 
-# generate and copy all public header files
-configure_file(${PROJECT_SOURCE_DIR}/src/ly_config.h.in ${PROJECT_BINARY_DIR}/libyang/ly_config.h @ONLY)
-configure_file(${PROJECT_SOURCE_DIR}/src/version.h.in ${PROJECT_BINARY_DIR}/libyang/version.h @ONLY)
-file(COPY ${headers} DESTINATION ${PROJECT_BINARY_DIR}/libyang)
+# generate and copy all public header files, configure_file() refreshes the copies whenever they change
+configure_file(${PROJECT_SOURCE_DIR}/src/ly_config.h.in ${PROJECT_BINARY_DIR}/include/libyang/ly_config.h @ONLY)
+configure_file(${PROJECT_SOURCE_DIR}/src/version.h.in ${PROJECT_BINARY_DIR}/include/libyang/version.h @ONLY)
+foreach(h IN LISTS headers)
+    get_filename_component(h_name ${h} NAME)
+    configure_file(${PROJECT_SOURCE_DIR}/${h} ${PROJECT_BINARY_DIR}/include/libyang/${h_name} COPYONLY)
+endforeach()
 
 # DOC-only target with no extra dependencies
 if("${BUILD_TYPE_UPPER}" STREQUAL "DOCONLY")
@@ -395,6 +402,10 @@ if(${CMAKE_SYSTEM_NAME} MATCHES "SunOS")
     add_compile_definitions(__EXTENSIONS__)
 endif()
 
+# private dependencies of a static build, for Libs.private of libyang.pc,
+# Requires.private would need their .pc files even for dynamic linking
+set(PC_LIBS_PRIVATE "")
+
 # create static libyang library
 if(NOT BUILD_SHARED_LIBS)
     add_definitions(-DSTATIC)
@@ -408,10 +419,10 @@ if(NOT BUILD_SHARED_LIBS)
 
     set(CMAKE_EXE_LINK_DYNAMIC_C_FLAGS)       # remove -Wl,-Bdynamic
     set(CMAKE_EXE_LINK_DYNAMIC_CXX_FLAGS)
-    add_library(yang STATIC ${libsrc} ${compatsrc})
+    add_library(yang STATIC ${libsrc})
 else()
     set(CMAKE_POSITION_INDEPENDENT_CODE TRUE)
-    add_library(yang SHARED ${libsrc} ${compatsrc})
+    add_library(yang SHARED ${libsrc})
     if(NOT WIN32)
         set_target_properties(yang PROPERTIES COMPILE_FLAGS "-fvisibility=hidden")
     endif()
@@ -422,56 +433,59 @@ else()
         set(CMAKE_DL_LIBS dlfcn-win32::dl)
     endif()
 
-    #link dl
-    target_link_libraries(yang ${CMAKE_DL_LIBS})
+    #link dl, only the shared library loads plugins
+    target_link_libraries(yang PRIVATE ${CMAKE_DL_LIBS})
+    if(NOT WIN32 AND CMAKE_DL_LIBS)
+        string(APPEND PC_LIBS_PRIVATE " -l${CMAKE_DL_LIBS}")
+    endif()
 endif()
 
+# compat functions, hidden in the shared library
+target_link_libraries(yang PRIVATE yangcompat)
+
 if(WIN32)
-    find_path(DIRENT_INCLUDE_DIR NAMES dirent.h REQUIRED)
-    message(STATUS "Found <dirent.h> at ${DIRENT_INCLUDE_DIR}")
-
-    set(COMPAT_POSIX_INCLUDES
-        ${CMAKE_CURRENT_SOURCE_DIR}/compat/posix-shims
-        ${DIRENT_INCLUDE_DIR})
-
-    target_include_directories(yang PRIVATE ${COMPAT_POSIX_INCLUDES})
-    include_directories(${COMPAT_POSIX_INCLUDES})
-
-    find_package(pthreads REQUIRED)
-    set(COMPAT_WIN_LIBRARIES PThreads4W::PThreads4W shlwapi.lib ws2_32)
-    target_link_libraries(yang ${COMPAT_WIN_LIBRARIES})
+    # ws2_32 is public, ly_config.h includes winsock2.h
+    target_link_libraries(yang PUBLIC ws2_32)
 endif()
 
 set_target_properties(yang PROPERTIES VERSION ${LIBYANG_SOVERSION_FULL} SOVERSION ${LIBYANG_SOVERSION})
+target_include_directories(yang PUBLIC $<BUILD_INTERFACE:${PROJECT_BINARY_DIR}/include> $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>)
 
 # link math
 if(NOT WIN32)
-    target_link_libraries(yang m)
+    target_link_libraries(yang PRIVATE m)
+    string(APPEND PC_LIBS_PRIVATE " -lm")
 endif()
 
-# find pthreads
+# link pthreads
 set(CMAKE_THREAD_PREFER_PTHREAD TRUE)
 find_package(Threads REQUIRED)
-target_link_libraries(yang ${CMAKE_THREAD_LIBS_INIT})
+target_link_libraries(yang PRIVATE Threads::Threads)
+if(CMAKE_THREAD_LIBS_INIT)
+    # the thread library flag for the .pc file
+    string(APPEND PC_LIBS_PRIVATE " ${CMAKE_THREAD_LIBS_INIT}")
+endif()
 
 # find PCRE2 library
 find_package(PCRE2 10.21 REQUIRED)
 include_directories(${PCRE2_INCLUDE_DIRS})
-target_link_libraries(yang ${PCRE2_LIBRARIES})
+target_link_libraries(yang PRIVATE ${PCRE2_LIBRARIES})
+string(APPEND PC_LIBS_PRIVATE " -lpcre2-8")
 
 # link libcbor if found
 if(CBOR_FOUND)
     target_include_directories(yang PRIVATE ${CBOR_INCLUDE_DIR})
-    target_link_libraries(yang ${CBOR_LIBRARY})
+    target_link_libraries(yang PRIVATE ${CBOR_LIBRARY})
+    string(APPEND PC_LIBS_PRIVATE " -lcbor")
 endif()
 
 # XXHash include and library
 find_package(XXHash)
 if(XXHASH_FOUND)
     add_definitions(-DLY_XXHASH_SUPPORT)
-    set(PC_XXHASH_LIB libxxhash)
     include_directories(${XXHASH_INCLUDE_DIR})
-    target_link_libraries(yang ${XXHASH_LIBRARY})
+    target_link_libraries(yang PRIVATE ${XXHASH_LIBRARY})
+    string(APPEND PC_LIBS_PRIVATE " -lxxhash")
     message(STATUS "Hash algorithm: xxhash")
     if (HAVE_XXH3_64BITS_WITHSEED)
         # for 32-bit system compatibility, this may not be available there, so use XXH32 instead
@@ -483,33 +497,38 @@ endif()
 
 # generated header list
 foreach(h IN LISTS gen_headers)
-    list(APPEND g_headers ${PROJECT_BINARY_DIR}/libyang/${h})
+    list(APPEND g_headers ${PROJECT_BINARY_DIR}/include/libyang/${h})
 endforeach()
 
 # install the modules
 install(DIRECTORY "${PROJECT_SOURCE_DIR}/modules/" DESTINATION ${YANG_MODULE_DIR} FILES_MATCHING PATTERN "*.yang")
 
-# install all library files
-install(TARGETS yang DESTINATION ${CMAKE_INSTALL_LIBDIR})
+# install all library files, a Windows DLL is RUNTIME and belongs to bin/
+install(TARGETS yang EXPORT LibYANGTargets
+    RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
+    LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
+    ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR})
 install(FILES ${headers} ${g_headers} DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/libyang)
 
-find_package(PkgConfig)
-if(PKG_CONFIG_FOUND)
-    # generate and install pkg-config file
-    configure_file("libyang.pc.in" "libyang.pc" @ONLY)
-    install(FILES "${CMAKE_CURRENT_BINARY_DIR}/libyang.pc" DESTINATION "${CMAKE_INSTALL_LIBDIR}/pkgconfig")
-    # check that pkg-config includes the used path
-    execute_process(COMMAND ${PKG_CONFIG_EXECUTABLE} --variable pc_path pkg-config RESULT_VARIABLE RETURN OUTPUT_VARIABLE PC_PATH ERROR_QUIET)
-    if(RETURN EQUAL 0)
-    string(STRIP "${PC_PATH}" PC_PATH)
-    set(PC_PATH "${PC_PATH}:$ENV{PKG_CONFIG_PATH}")
-        string(REGEX MATCH "${CMAKE_INSTALL_PREFIX}/${CMAKE_INSTALL_LIBDIR}/pkgconfig" SUBSTR "${PC_PATH}")
-        string(LENGTH "${SUBSTR}" SUBSTR_LEN)
-        if(SUBSTR_LEN EQUAL 0)
-            message(WARNING "pkg-config will not detect the new package after installation, adjust PKG_CONFIG_PATH using \"export PKG_CONFIG_PATH=\${PKG_CONFIG_PATH}:${CMAKE_INSTALL_PREFIX}/${CMAKE_INSTALL_LIBDIR}/pkgconfig\".")
-        endif()
-    endif()
+# CMake config package, for the build tree and the installation
+if(BUILD_SHARED_LIBS)
+    # the package version is the SO version, which all the dependent projects check
+    gen_config_package(LibYANG ${LIBYANG_SOVERSION_FULL}
+        VARS
+            "PROJECT_VERSION" "${LIBYANG_VERSION}"
+            "HAVE_CBOR" "${LY_HAVE_CBOR}"
+            "YANG_MODULE_DIR" "${YANG_MODULE_DIR}"
+            "PLUGINS_DIR_EXTENSIONS" "${PLUGINS_DIR_EXTENSIONS}"
+            "PLUGINS_DIR_TYPES" "${PLUGINS_DIR_TYPES}")
+else()
+    message(STATUS "Static build, CMake config package is not installed")
 endif()
+
+string(STRIP "${PC_LIBS_PRIVATE}" PC_LIBS_PRIVATE)
+
+# generate and install pkg-config file
+configure_file("libyang.pc.in" "libyang.pc" @ONLY)
+install(FILES "${CMAKE_CURRENT_BINARY_DIR}/libyang.pc" DESTINATION "${CMAKE_INSTALL_LIBDIR}/pkgconfig")
 
 # tests
 if(ENABLE_TESTS)

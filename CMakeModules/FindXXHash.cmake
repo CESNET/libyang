@@ -40,3 +40,6 @@ check_symbol_exists(XXH3_64bits_withSeed ${XXHASH_INCLUDE_DIR}/xxhash.h HAVE_XXH
 
 include(FindPackageHandleStandardArgs)
 find_package_handle_standard_args(XXHash FOUND_VAR XXHASH_FOUND REQUIRED_VARS XXHASH_INCLUDE_DIR XXHASH_LIBRARY)
+
+# show the XXHASH_INCLUDE_DIR and XXHASH_LIBRARY variables only in the advanced view
+mark_as_advanced(XXHASH_INCLUDE_DIR XXHASH_LIBRARY)
