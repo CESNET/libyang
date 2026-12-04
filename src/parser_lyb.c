@@ -492,7 +492,11 @@ lyb_parse_module(struct lyd_lyb_ctx *lybctx, char **name, char *revision, char *
 
     /* module name */
     LY_CHECK_RET(lyb_read_string(name, pctx));
-    assert((*name)[0]);
+    if (!(*name)[0]) {
+        LOGERR(pctx->ctx, LY_EINVAL, "Invalid LYB data, empty module name.");
+        rc = LY_EINVAL;
+        goto cleanup;
+    }
 
     /* module revision */
     LY_CHECK_GOTO(rc = lyb_read(&rev, 2 * 8, pctx), cleanup);
@@ -965,6 +969,12 @@ lyb_parse_schema_hash(struct lyd_lyb_ctx *lybctx, const struct lysc_node *sparen
     if (!hash[0]) {
         /* opaque node */
         return LY_SUCCESS;
+    }
+
+    if (!sparent && !mod) {
+        /* a child node at the top level or a child of an opaque node */
+        LOGERR(lybctx->parse_ctx->ctx, LY_EINVAL, "Invalid LYB data, schema node hash without a schema parent.");
+        return LY_EINVAL;
     }
 
     getnext_opts = lybctx->int_opts & LYD_INTOPT_REPLY ? LYS_GETNEXT_OUTPUT : 0;
