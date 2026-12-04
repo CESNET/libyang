@@ -5868,6 +5868,31 @@ xpath_pi_node(struct lyxp_set *set, enum lyxp_axis axis, uint32_t options)
 }
 
 /**
+ * @brief Execute the XPath comment() node type. Data trees have no comment nodes so the result is always
+ *        an empty LYXP_SET_NODE_SET.
+ *
+ * @param[in,out] set Context and result set at the same time.
+ * @param[in] options XPath options.
+ * @return LY_ERR
+ */
+static LY_ERR
+xpath_pi_comment(struct lyxp_set *set, uint32_t options)
+{
+    if (options & LYXP_SCNODE_ALL) {
+        set_scnode_clear_ctx(set, LYXP_SET_SCNODE_ATOM_VAL);
+        return LY_SUCCESS;
+    }
+
+    if (set->type != LYXP_SET_NODE_SET) {
+        LOGVAL_DXPATH(set, LY_VCODE_XP_INCTX, print_set_type(set), "comment()");
+        return LY_EVALID;
+    }
+
+    lyxp_set_free_content(set);
+    return LY_SUCCESS;
+}
+
+/**
  * @brief Execute the XPath text() processing instruction (node type). Returns LYXP_SET_NODE_SET
  *        with the text content of the nodes in the context.
  *
@@ -8827,7 +8852,7 @@ cleanup:
  *
  * [5] Step ::= '@'? NodeTest Predicate* | '.' | '..'
  * [6] NodeTest ::= NameTest | NodeType '(' ')'
- * [8] NodeType ::= 'text' | 'node'
+ * [8] NodeType ::= 'text' | 'node' | 'comment'
  *
  * @param[in] exp Parsed XPath expression.
  * @param[in] tok_idx Position in the expression @p exp.
@@ -8846,12 +8871,13 @@ eval_node_type_with_predicate(const struct lyxp_expr *exp, uint32_t *tok_idx, en
     (void)all_desc;
 
     if (!(options & LYXP_SKIP_EXPR)) {
-        assert(exp->tok_len[*tok_idx] == 4);
-        if (!strncmp(&exp->expr[exp->tok_pos[*tok_idx]], "node", 4)) {
+        if ((exp->tok_len[*tok_idx] == 4) && !strncmp(&exp->expr[exp->tok_pos[*tok_idx]], "node", 4)) {
             rc = xpath_pi_node(set, axis, options);
-        } else {
-            assert(!strncmp(&exp->expr[exp->tok_pos[*tok_idx]], "text", 4));
+        } else if ((exp->tok_len[*tok_idx] == 4) && !strncmp(&exp->expr[exp->tok_pos[*tok_idx]], "text", 4)) {
             rc = xpath_pi_text(set, axis, options);
+        } else {
+            assert((exp->tok_len[*tok_idx] == 7) && !strncmp(&exp->expr[exp->tok_pos[*tok_idx]], "comment", 7));
+            rc = xpath_pi_comment(set, options);
         }
         LY_CHECK_RET(rc);
     }
