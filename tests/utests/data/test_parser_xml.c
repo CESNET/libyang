@@ -74,6 +74,7 @@ test_leaf(void **state)
     const char *data = "<foo xmlns=\"urn:tests:a\">foo value</foo>";
     struct lyd_node *tree;
     struct lyd_node_term *leaf;
+    uint32_t prev_lo;
 
     assert_non_null(ly_ctx_load_module(UTEST_LYCTX, "ietf-netconf-with-defaults", "2011-06-01", NULL));
 
@@ -118,6 +119,14 @@ test_leaf(void **state)
     data = "<l1 xmlns=\"urn:tests:a\"><a>val-a</a><b>val-b</b><c>1</c><cont><e>0</e></cont></l1>";
     PARSER_CHECK_ERROR(data, LYD_PARSE_STRICT, LYD_VALIDATE_PRESENT, tree, LY_EVALID,
             "Invalid boolean value \"0\".", "/a:l1[a='val-a'][b='val-b'][c='1']/cont/e", 1);
+
+    /* invalid value with multiple errors allowed while the errors are not stored */
+    data = "<foo3 xmlns=\"urn:tests:a\">x</foo3>";
+    prev_lo = ly_log_options(LY_LOLOG);
+    assert_int_equal(LY_EVALID, lyd_parse_data_mem(UTEST_LYCTX, data, LYD_XML, 0,
+            LYD_VALIDATE_PRESENT | LYD_VALIDATE_MULTI_ERROR, &tree));
+    ly_log_options(prev_lo);
+    assert_null(tree);
 }
 
 static void
