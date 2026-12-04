@@ -3121,6 +3121,12 @@ test_augment(void **state)
             "augment /x/ {leaf a {type int8;}}}", LYS_IN_YANG, &mod));
     CHECK_LOG_CTX("Invalid absolute-schema-nodeid value \"/x/\" - unexpected end of expression.", "/aa:{augment='/x/'}", 0);
 
+    /* a quote in the target must not break removing the augment from the log path */
+    assert_int_equal(LY_EVALID, lys_parse_mem(UTEST_LYCTX, "module aq {namespace urn:aq;prefix aq; container c {leaf a {type string;}}"
+            "augment \"/c'x\" {leaf a {type int8;}}}", LYS_IN_YANG, &mod));
+    CHECK_LOG_CTX("Invalid absolute-schema-nodeid value \"/c'x\" - invalid syntax.", "/aq:{augment=\"/c'x\"}", 0);
+    CHECK_LOG_CTX("Unterminated string delimited with ' ('x).", "/aq:{augment=\"/c'x\"}", 0);
+
     assert_int_equal(LY_ENOTFOUND, lys_parse_mem(UTEST_LYCTX, "module aa {namespace urn:aa;prefix aa; container c {leaf a {type string;}}"
             "augment /x {leaf a {type int8;}}}", LYS_IN_YANG, &mod));
     CHECK_LOG_CTX("Augment target node \"/x\" from module \"aa\" was not found.", "/aa:{augment='/x'}", 0);
