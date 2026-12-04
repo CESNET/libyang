@@ -1354,9 +1354,10 @@ test_feature(void **state)
             "feature f6 {if-feature \"not f1\";}\n"
             "feature f7 {if-feature \"(f2 and f3) or (not f1)\";}\n"
             "feature f8 {if-feature \"f1 or f2 or f3 or orfeature or andfeature\";}\n"
-            "feature f9 {if-feature \"not not f1\";}", mod);
+            "feature f9 {if-feature \"not not f1\";}\n"
+            "feature f10 {if-feature \"not (not f1)\";}", mod);
     assert_non_null(mod->parsed->features);
-    assert_int_equal(9, LYA_COUNT(mod->parsed->features));
+    assert_int_equal(10, LYA_COUNT(mod->parsed->features));
 
     /* all features are disabled by default */
     LYA_FOR_EACH(mod->parsed->features, f) {
