@@ -340,6 +340,8 @@ lys_compile_iffeature(const struct ly_ctx *ctx, const struct lysp_qname *qname, 
         if (c[i] == '(') {
             j++;
             checkversion = 1;
+            /* a "not" inside the parentheses belongs to the subexpression and cannot pair with the previous one */
+            last_not = 0;
             continue;
         } else if (c[i] == ')') {
             j--;
