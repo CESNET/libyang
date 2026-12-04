@@ -62,11 +62,16 @@ lysc_update_path(struct lysc_ctx *ctx, const struct lys_module *parent_module, c
         if (ctx->path[ctx->path_used - 1] == '}') {
             do {
                 --ctx->path_used;
-                if (ctx->path[ctx->path_used] == '\'') {
-                    /* skip quoted string */
-                    quot = quot ? 0 : ctx->path[ctx->path_used];
+                if ((ctx->path[ctx->path_used] == '\'') || (ctx->path[ctx->path_used] == '"')) {
+                    /* skip quoted string, the other quote character may be a part of it */
+                    if (!quot) {
+                        quot = ctx->path[ctx->path_used];
+                    } else if (quot == ctx->path[ctx->path_used]) {
+                        quot = 0;
+                    }
                 }
-            } while (quot || ((ctx->path[ctx->path_used] != '=') && (ctx->path[ctx->path_used] != '{')));
+            } while (ctx->path_used && (quot || ((ctx->path[ctx->path_used] != '=') &&
+                    (ctx->path[ctx->path_used] != '{'))));
             if (ctx->path[ctx->path_used] == '=') {
                 ctx->path[ctx->path_used++] = '}';
             } else {
@@ -75,7 +80,7 @@ lysc_update_path(struct lysc_ctx *ctx, const struct lys_module *parent_module, c
             }
         } else {
 remove_nodelevel:
-            for ( ; ctx->path[ctx->path_used] != '/'; --ctx->path_used) {}
+            for ( ; ctx->path_used && (ctx->path[ctx->path_used] != '/'); --ctx->path_used) {}
             if (!ctx->path_used) {
                 free(ctx->path);
                 ctx->path = NULL;
@@ -89,7 +94,7 @@ remove_nodelevel:
         }
     } else {
         if (!parent_module && ctx->path_used && (ctx->path[ctx->path_used - 1] == '}') &&
-                (ctx->path[ctx->path_used - 2] != '\'')) {
+                (ctx->path[ctx->path_used - 2] != '\'') && (ctx->path[ctx->path_used - 2] != '"')) {
             /* extension of the special tag */
             spec = 1;
             --ctx->path_used;
@@ -104,7 +109,9 @@ remove_nodelevel:
                 ly_append_str(&ctx->path, &ctx->path_size, &ctx->path_used, "/%s:%s", ctx->cur_mod->name, name);
             }
         } else {
-            ly_append_str(&ctx->path, &ctx->path_size, &ctx->path_used, "='%s'}", name);
+            /* use the quote character that is not in the value */
+            quot = strchr(name, '\'') ? '"' : '\'';
+            ly_append_str(&ctx->path, &ctx->path_size, &ctx->path_used, "=%c%s%c}", quot, name, quot);
         }
     }
 
