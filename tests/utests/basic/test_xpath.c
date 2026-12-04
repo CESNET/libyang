@@ -1374,6 +1374,14 @@ test_no_value(void **state)
     assert_int_equal(LY_SUCCESS, lyd_eval_xpath(tree, "deref(/)", &r));
     assert_int_equal(r, 0);
 
+    /* there are no comment nodes, comment() must not select the text of the node */
+    assert_int_equal(LY_SUCCESS, lyd_eval_xpath(tree, "/a:foo/text()", &r));
+    assert_int_equal(r, 1);
+    assert_int_equal(LY_SUCCESS, lyd_eval_xpath(tree, "/a:foo/comment()", &r));
+    assert_int_equal(r, 0);
+    assert_int_equal(LY_SUCCESS, lyd_eval_xpath(tree, "count(//comment())", &r));
+    assert_int_equal(r, 0);
+
     lyd_free_all(tree);
 }
 
