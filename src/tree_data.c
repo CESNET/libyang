@@ -159,9 +159,8 @@ lyd_parse(const struct ly_ctx *ctx, struct lyd_node *parent, struct lyd_node **f
         }
 
         eitem = ly_err_last(ctx);
-        assert(eitem);
-        if (eitem->vecode == LYVE_SYNTAX) {
-            /* cannot get more errors on a syntax error */
+        if (!eitem || (eitem->vecode == LYVE_SYNTAX)) {
+            /* cannot get more errors on a syntax error or without the stored error */
             goto cleanup;
         }
     }

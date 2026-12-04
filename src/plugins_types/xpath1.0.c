@@ -484,7 +484,11 @@ cleanup:
         ly_err_new_no_mem(err);
     } else if (ret) {
         eitem = ly_err_last(LYD_CTX(ctx_node));
-        ly_err_new(err, ret, LYVE_DATA, eitem->data_path, NULL, "%s", eitem->msg);
+        if (eitem) {
+            ly_err_new(err, ret, LYVE_DATA, eitem->data_path, NULL, "%s", eitem->msg);
+        } else {
+            ly_err_new(err, ret, LYVE_DATA, NULL, NULL, "Failed to get the schema-mount prefix mappings.");
+        }
     }
     return ret;
 }
