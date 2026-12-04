@@ -363,6 +363,10 @@ test_container(void **state)
     cont = (struct lyd_node_inner *)tree;
     assert_false(cont->flags & LYD_DEFAULT);
     lyd_free_all(tree);
+
+    /* input ending right after the '<' of the next tag */
+    PARSER_CHECK_ERROR("<cp xmlns=\"urn:tests:a\"><", 0, LYD_VALIDATE_PRESENT, tree, LY_EVALID,
+            "Unexpected end-of-input.", NULL, 1);
 }
 
 static void
