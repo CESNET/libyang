@@ -450,7 +450,11 @@ lyxml_skip_until_end_or_after_otag(struct lyxml_ctx *xmlctx)
         ++xmlctx->in->current;
 
         LY_CHECK_RET(lyxml_check_read(xmlctx, 1));
-        if (xmlctx->in->current[0] == '!') {
+        if (xmlctx->in->current[0] == '\0') {
+            /* EOF right after '<' */
+            LOGVAL(ctx, NULL, LY_VCODE_EOF);
+            return LY_EVALID;
+        } else if (xmlctx->in->current[0] == '!') {
             ++xmlctx->in->current;
 
             /* sections to ignore */
