@@ -1382,10 +1382,9 @@ implement_all:
 static LY_ERR
 lys_compile_unres_check_disabled(const struct lysc_node *node)
 {
-    const struct lysc_node *parent;
+    const struct lysc_node *parent, *iter;
     struct lysc_node_list *slist;
     LYA_COUNT_T u, v;
-    int found;
 
     if (node->flags & LYS_KEY) {
         LOG_LOCSET(node);
@@ -1399,44 +1398,38 @@ lys_compile_unres_check_disabled(const struct lysc_node *node)
             continue;
         }
 
-        /* check and fix list uniques */
+        /* remove every unique leaf that is the node or in its subtree, all are freed with it */
         slist = (struct lysc_node_list *)parent;
-        found = 0;
-        LYA_FOR(slist->uniques, u) {
-            LYA_FOR(slist->uniques[u], v) {
-                if (slist->uniques[u][v] == (struct lysc_node_leaf *)node) {
-                    found = 1;
-                    break;
+        u = 0;
+        while (u < LYA_COUNT(slist->uniques)) {
+            v = 0;
+            while (v < LYA_COUNT(slist->uniques[u])) {
+                for (iter = &slist->uniques[u][v]->node; iter && (iter != node); iter = iter->parent) {}
+                if (!iter) {
+                    ++v;
+                    continue;
                 }
-            }
 
-            if (found) {
-                break;
-            }
-        }
-
-        if (found) {
-            if (LYA_COUNT(slist->uniques[u]) > 1) {
                 /* remove the item */
                 if (v < LYA_COUNT(slist->uniques[u]) - 1) {
                     memmove(&slist->uniques[u][v], &slist->uniques[u][v + 1],
                             (LYA_COUNT(slist->uniques[u]) - v - 1) * sizeof slist->uniques[u][v]);
                 }
                 LYA_DECREMENT(slist->uniques[u]);
-            } else {
-                /* remove the whole unique array */
-                LYA_FREE(slist->uniques[u]);
-                if (LYA_COUNT(slist->uniques) > 1) {
-                    if (u < LYA_COUNT(slist->uniques) - 1) {
-                        memmove(&slist->uniques[u], &slist->uniques[u + 1],
-                                (LYA_COUNT(slist->uniques) - u - 1) * sizeof slist->uniques[u]);
-                    }
-                    LYA_DECREMENT(slist->uniques);
-                } else {
-                    LYA_FREE(slist->uniques);
-                    slist->uniques = NULL;
-                }
             }
+
+            if (LYA_COUNT(slist->uniques[u])) {
+                ++u;
+                continue;
+            }
+
+            /* remove the whole unique array */
+            LYA_FREE(slist->uniques[u]);
+            if (u < LYA_COUNT(slist->uniques) - 1) {
+                memmove(&slist->uniques[u], &slist->uniques[u + 1],
+                        (LYA_COUNT(slist->uniques) - u - 1) * sizeof slist->uniques[u]);
+            }
+            LYA_DECREMENT_FREE(slist->uniques);
         }
     }
 
