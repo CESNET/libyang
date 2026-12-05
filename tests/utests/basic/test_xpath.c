@@ -1377,6 +1377,45 @@ test_no_value(void **state)
     lyd_free_all(tree);
 }
 
+static void
+test_nodeset_boolean(void **state)
+{
+    const char *data = "<foo xmlns=\"urn:tests:a\">false</foo>";
+    struct lyd_node *tree;
+    ly_bool r;
+
+    assert_int_equal(LY_SUCCESS, lyd_parse_data_mem(UTEST_LYCTX, data, LYD_XML, LYD_PARSE_STRICT, LYD_VALIDATE_PRESENT, &tree));
+    assert_non_null(tree);
+
+    /* an empty node-set is false */
+    assert_int_equal(LY_SUCCESS, lyd_eval_xpath(tree, "/a:foo2 = false()", &r));
+    assert_int_equal(r, 1);
+
+    assert_int_equal(LY_SUCCESS, lyd_eval_xpath(tree, "/a:foo2 = true()", &r));
+    assert_int_equal(r, 0);
+
+    assert_int_equal(LY_SUCCESS, lyd_eval_xpath(tree, "/a:foo2 != false()", &r));
+    assert_int_equal(r, 0);
+
+    assert_int_equal(LY_SUCCESS, lyd_eval_xpath(tree, "/a:foo2 != true()", &r));
+    assert_int_equal(r, 1);
+
+    assert_int_equal(LY_SUCCESS, lyd_eval_xpath(tree, "false() = /a:foo2", &r));
+    assert_int_equal(r, 1);
+
+    assert_int_equal(LY_SUCCESS, lyd_eval_xpath(tree, "/a:foo2 < true()", &r));
+    assert_int_equal(r, 1);
+
+    /* a non-empty node-set is true, whatever its value */
+    assert_int_equal(LY_SUCCESS, lyd_eval_xpath(tree, "/a:foo = false()", &r));
+    assert_int_equal(r, 0);
+
+    assert_int_equal(LY_SUCCESS, lyd_eval_xpath(tree, "/a:foo = true()", &r));
+    assert_int_equal(r, 1);
+
+    lyd_free_all(tree);
+}
+
 int
 main(void)
 {
@@ -1398,6 +1437,7 @@ main(void)
         UTEST(test_anydata, setup),
         UTEST(test_number, setup),
         UTEST(test_no_value, setup),
+        UTEST(test_nodeset_boolean, setup),
     };
 
     return cmocka_run_group_tests(tests, NULL, NULL);
