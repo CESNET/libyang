@@ -8284,6 +8284,12 @@ moveto_op_comp(struct lyxp_set *set1, struct lyxp_set *set2, const char *op, ly_
 
     assert(set1->type == set2->type);
 
+    /* NaN is unordered, so every comparison with it is false except '!=' (IEEE 754) */
+    if ((set1->type == LYXP_SET_NUMBER) && (isnan(set1->val.num) || isnan(set2->val.num))) {
+        *result = (op[0] == '!') ? 1 : 0;
+        return LY_SUCCESS;
+    }
+
     /* compute result */
     if (op[0] == '=') {
         if (set1->type == LYXP_SET_BOOLEAN) {
