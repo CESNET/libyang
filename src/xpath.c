@@ -8091,9 +8091,6 @@ moveto_op_comp_item(const struct lyxp_set *set1, uint32_t idx1, struct lyxp_set 
     case LYXP_SET_NUMBER:
         rc = set_comp_cast(&tmp1, set1, LYXP_SET_NUMBER, idx1);
         break;
-    case LYXP_SET_BOOLEAN:
-        rc = set_comp_cast(&tmp1, set1, LYXP_SET_BOOLEAN, idx1);
-        break;
     default:
         rc = set_comp_cast(&tmp1, set1, LYXP_SET_STRING, idx1);
         break;
@@ -8234,6 +8231,13 @@ moveto_op_comp(struct lyxp_set *set1, struct lyxp_set *set2, const char *op, ly_
     uint32_t i;
     int cmp;
     LY_ERR rc;
+
+    /* a node-set compared with a boolean is converted to a boolean as a whole (XPath 1.0 section 3.4) */
+    if ((set1->type == LYXP_SET_NODE_SET) && (set2->type == LYXP_SET_BOOLEAN)) {
+        LY_CHECK_RET(lyxp_set_cast(set1, LYXP_SET_BOOLEAN));
+    } else if ((set1->type == LYXP_SET_BOOLEAN) && (set2->type == LYXP_SET_NODE_SET)) {
+        LY_CHECK_RET(lyxp_set_cast(set2, LYXP_SET_BOOLEAN));
+    }
 
     /* iterative evaluation with node-sets */
     if ((set1->type == LYXP_SET_NODE_SET) || (set2->type == LYXP_SET_NODE_SET)) {
