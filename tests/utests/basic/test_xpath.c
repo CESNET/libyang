@@ -1323,6 +1323,25 @@ test_number(void **state)
     assert_int_equal(LY_SUCCESS, lyd_eval_xpath(tree, "-0 = 0", &r));
     assert_int_equal(r, 1);
 
+    /* NaN */
+    assert_int_equal(LY_SUCCESS, lyd_eval_xpath(tree, "number('x') = number('x')", &r));
+    assert_int_equal(r, 0);
+
+    assert_int_equal(LY_SUCCESS, lyd_eval_xpath(tree, "number('x') != number('x')", &r));
+    assert_int_equal(r, 1);
+
+    assert_int_equal(LY_SUCCESS, lyd_eval_xpath(tree, "number('x') < 5", &r));
+    assert_int_equal(r, 0);
+
+    assert_int_equal(LY_SUCCESS, lyd_eval_xpath(tree, "number('x') >= 5", &r));
+    assert_int_equal(r, 0);
+
+    assert_int_equal(LY_SUCCESS, lyd_eval_xpath(tree, "'' >= ''", &r));
+    assert_int_equal(r, 0);
+
+    assert_int_equal(LY_SUCCESS, lyd_eval_xpath(tree, "5 != number('x')", &r));
+    assert_int_equal(r, 1);
+
     lyd_free_siblings(tree);
 }
 
