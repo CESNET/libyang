@@ -413,6 +413,16 @@ test_node_list(void **state)
     assert_string_equal("a", child->name);
     assert_false(child->flags & LYS_KEY);
 
+    /* unique leaves are removed with their disabled ancestor */
+    assert_int_equal(LY_SUCCESS, lys_parse_mem(UTEST_LYCTX, "module e {yang-version 1.1;namespace urn:e;prefix e;feature f;"
+            "list l {key k; unique \"c/x\"; unique \"c/y k\"; leaf k {type string;}"
+            "container c {if-feature f; leaf x {type string;} leaf y {type string;}}}}", LYS_IN_YANG, &mod));
+    list = (struct lysc_node_list *)mod->compiled->data;
+    assert_non_null(list);
+    assert_int_equal(1, LYA_COUNT(list->uniques));
+    assert_int_equal(1, LYA_COUNT(list->uniques[0]));
+    assert_string_equal("k", list->uniques[0][0]->name);
+
     /* invalid */
     assert_int_equal(LY_EVALID, lys_parse_mem(UTEST_LYCTX, "module aa {namespace urn:aa;prefix aa;list l;}", LYS_IN_YANG, NULL));
     CHECK_LOG_CTX("Missing key in list representing configuration data.", "/aa:l", 0);
