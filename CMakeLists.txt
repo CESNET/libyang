@@ -462,14 +462,12 @@ endif()
 
 # find PCRE2 library
 find_package(PCRE2 10.21 REQUIRED)
-include_directories(${PCRE2_INCLUDE_DIRS})
-target_link_libraries(yang PRIVATE ${PCRE2_LIBRARIES})
+target_link_libraries(yang PRIVATE LibYANG::pcre2)
 string(APPEND PC_LIBS_PRIVATE " -lpcre2-8")
 
 # link libcbor if found
 if(CBOR_FOUND)
-    target_include_directories(yang PRIVATE ${CBOR_INCLUDE_DIR})
-    target_link_libraries(yang PRIVATE ${CBOR_LIBRARY})
+    target_link_libraries(yang PRIVATE LibYANG::cbor)
     string(APPEND PC_LIBS_PRIVATE " -lcbor")
 endif()
 
@@ -477,12 +475,12 @@ endif()
 find_package(XXHash)
 if(XXHASH_FOUND)
     add_definitions(-DLY_XXHASH_SUPPORT)
-    include_directories(${XXHASH_INCLUDE_DIR})
-    target_link_libraries(yang PRIVATE ${XXHASH_LIBRARY})
+    target_link_libraries(yang PRIVATE LibYANG::xxhash)
     string(APPEND PC_LIBS_PRIVATE " -lxxhash")
     message(STATUS "Hash algorithm: xxhash")
-    if (HAVE_XXH3_64BITS_WITHSEED)
-        # for 32-bit system compatibility, this may not be available there, so use XXH32 instead
+
+    # for 32-bit system compatibility, this may not be available there, so use XXH32 instead
+    if(HAVE_XXH3_64BITS_WITHSEED)
         add_definitions(-DLY_XXH3_64BITS_WITHSEED)
     endif()
 else()
