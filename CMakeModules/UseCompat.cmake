@@ -86,10 +86,7 @@ macro(USE_COMPAT)
         message(STATUS "Found <dirent.h> at ${DIRENT_INCLUDE_DIR}")
         target_include_directories(yangcompat PUBLIC ${PROJECT_SOURCE_DIR}/compat/posix-shims ${DIRENT_INCLUDE_DIR})
     endif()
-    set_target_properties(yangcompat PROPERTIES POSITION_INDEPENDENT_CODE ON)
-    if(NOT WIN32)
-        set_target_properties(yangcompat PROPERTIES COMPILE_FLAGS "-fvisibility=hidden")
-    endif()
+    set_target_properties(yangcompat PROPERTIES POSITION_INDEPENDENT_CODE ON C_VISIBILITY_PRESET hidden)
 
     # the compat functions call pthread functions
     target_link_libraries(yangcompat PUBLIC Threads::Threads)
