@@ -548,6 +548,27 @@ test_invalid_input(void **state)
 
     assert_int_equal(LY_EVALID, lyd_new_path(NULL, UTEST_LYCTX, "/cbor-test:lf-intg8", "1000", 0, &tree));
     CHECK_LOG_CTX("Value \"1000\" is out of type int8 min/max bounds.", "/cbor-test:lf-intg8", 0);
+
+    /* an error after the metadata of a parsed node must free the node only once */
+    {
+        const char data[] = "\xa3\x77" "cbor-test:cont-presence" "\xa0\x78\x18" "@cbor-test:cont-presence" "\xa0"
+                "\x08\x00";
+        struct ly_in *in;
+
+        assert_int_equal(LY_SUCCESS, ly_in_new_memory_chunk(data, sizeof data - 1, &in));
+        assert_int_equal(LY_EVALID, lyd_parse_op(UTEST_LYCTX, NULL, in, LYD_CBOR, LYD_TYPE_NOTIF_YANG, 0, &tree, NULL));
+        ly_in_free(in, 0);
+        CHECK_LOG_CTX("CBOR map key must be string for named identifier format", NULL, 1);
+    }
+
+    /* an error in anydata content must not free its first child twice */
+    {
+        const char data[] = "\xa1\x78\x19" "cbor-test:anydata-payload" "\xa1\x61" "x" "\xa1\x08\x00";
+
+        assert_int_equal(LY_EVALID, lyd_parse_data_mem_len(UTEST_LYCTX, data, sizeof data - 1, LYD_CBOR, 0,
+                LYD_VALIDATE_PRESENT, &tree));
+        CHECK_LOG_CTX("CBOR map key must be string for named identifier format", "/cbor-test:x", 1);
+    }
 }
 
 static void

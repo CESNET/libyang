@@ -920,7 +920,6 @@ lydcbor_parse_any(struct lyd_cbor_ctx *lydctx, const struct lysc_node *snode, st
 {
     LY_ERR r, rc = LY_SUCCESS;
     uint32_t prev_parse_opts = lydctx->parse_opts, prev_int_opts = lydctx->int_opts;
-    struct lyd_node *child = NULL;
     enum cbor_type type = cbor_typeof(cbor_value);
 
     assert(snode->nodetype & LYD_NODE_ANY);
@@ -958,12 +957,8 @@ lydcbor_parse_any(struct lyd_cbor_ctx *lydctx, const struct lysc_node *snode, st
         lydctx->any_schema = snode;
 
         /* process the anydata content */
-        r = lydcbor_subtree_r(lydctx, *node, &child, NULL, cbor_value);
+        r = lydcbor_subtree_r(lydctx, *node, &((struct lyd_node_any *)*node)->child, NULL, cbor_value);
         LY_DPARSER_ERR_GOTO(r, rc = r, lydctx, cleanup);
-
-        /* assign the data tree */
-        ((struct lyd_node_any *)*node)->child = child;
-        child = NULL;
     } else {
         /* convert CBOR scalar value to string and store */
         char *str_val = NULL;
@@ -980,7 +975,6 @@ cleanup:
     lydctx->parse_opts = prev_parse_opts;
     lydctx->int_opts = prev_int_opts;
     lydctx->any_schema = NULL;
-    lyd_free_tree(child);
     return rc;
 }
 
@@ -1190,6 +1184,9 @@ lydcbor_subtree_r(struct lyd_cbor_ctx *lydctx, struct lyd_node *parent, struct l
         key_str = NULL;
         key_len = 0;
         attr_node = NULL;
+
+        /* the previous member is already connected and finished, do not finish it again or free it on an error */
+        node = NULL;
 
         if (!key_item || !value_item) {
             LOGVAL(ctx, parent, LYVE_SYNTAX, "Null key or value in CBOR map");
