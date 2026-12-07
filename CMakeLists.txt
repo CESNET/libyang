@@ -393,36 +393,36 @@ endif()
 # targets
 #
 
-# link compat
-use_compat()
-
 if(${CMAKE_SYSTEM_NAME} MATCHES "SunOS")
     # required for some extensions on Solaris (e.g. strndup), see man 7 standards, section "Feature Test Macros"
     # https://docs.oracle.com/cd/E88353_01/html/E37853/posix-7.html
     add_compile_definitions(__EXTENSIONS__)
 endif()
 
+# libyang, its sources are added once the optional ones are known
+add_library(yang)
+
 # private dependencies of a static build, for Libs.private of libyang.pc,
 # Requires.private would need their .pc files even for dynamic linking
 set(PC_LIBS_PRIVATE "")
 
-# create static libyang library
+# private dependencies found by a find module, the CMake config package of a static build finds them again
+set(PKG_MODULE_DEPS "")
+
+# link compat
+use_compat()
+
+# compat functions, hidden in the shared library, kept out of the link interface the static one exports
+set_property(TARGET yang APPEND PROPERTY LINK_LIBRARIES yangcompat)
+
+set_target_properties(yang PROPERTIES C_VISIBILITY_PRESET hidden VERSION ${LIBYANG_SOVERSION_FULL} SOVERSION ${LIBYANG_SOVERSION})
+target_include_directories(yang PUBLIC $<BUILD_INTERFACE:${PROJECT_BINARY_DIR}/include> $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>)
+
 if(NOT BUILD_SHARED_LIBS)
+    # a plugin would not see the symbols of the static library or would load the shared one besides it
     add_definitions(-DSTATIC)
-
-    # allow binaries compilation linking both static and dynamic libraries never linking static glibc
-    #set(CMAKE_EXE_LINKER_FLAGS -static)
-
-    # prefer static libraries
-    set(CMAKE_FIND_LIBRARY_SUFFIXES .a;.so)
-    set(CMAKE_LINK_SEARCH_START_STATIC TRUE)
-
-    set(CMAKE_EXE_LINK_DYNAMIC_C_FLAGS)       # remove -Wl,-Bdynamic
-    set(CMAKE_EXE_LINK_DYNAMIC_CXX_FLAGS)
-    add_library(yang STATIC ${libsrc})
+    message(STATUS "Static build, disabling plugin support")
 else()
-    set(CMAKE_POSITION_INDEPENDENT_CODE TRUE)
-    add_library(yang SHARED ${libsrc})
     target_compile_definitions(yang PRIVATE LIBYANG_BUILD)
 
     if(WIN32)
@@ -430,20 +430,14 @@ else()
         set(CMAKE_DL_LIBS dlfcn-win32::dl)
     endif()
 
-    #link dl, only the shared library loads plugins
+    # link dl, only the shared library loads plugins
     target_link_libraries(yang PRIVATE ${CMAKE_DL_LIBS})
 endif()
-
-# compat functions, hidden in the shared library
-target_link_libraries(yang PRIVATE yangcompat)
 
 if(WIN32)
     # ws2_32 is public, ly_config.h includes winsock2.h
     target_link_libraries(yang PUBLIC ws2_32)
 endif()
-
-set_target_properties(yang PROPERTIES C_VISIBILITY_PRESET hidden VERSION ${LIBYANG_SOVERSION_FULL} SOVERSION ${LIBYANG_SOVERSION})
-target_include_directories(yang PUBLIC $<BUILD_INTERFACE:${PROJECT_BINARY_DIR}/include> $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>)
 
 # link math
 if(NOT WIN32)
@@ -455,6 +449,7 @@ endif()
 set(CMAKE_THREAD_PREFER_PTHREAD TRUE)
 find_package(Threads REQUIRED)
 target_link_libraries(yang PRIVATE Threads::Threads)
+list(APPEND PKG_MODULE_DEPS Threads)
 if(CMAKE_THREAD_LIBS_INIT)
     # the thread library flag for the .pc file
     string(APPEND PC_LIBS_PRIVATE " ${CMAKE_THREAD_LIBS_INIT}")
@@ -463,11 +458,13 @@ endif()
 # find PCRE2 library
 find_package(PCRE2 10.21 REQUIRED)
 target_link_libraries(yang PRIVATE LibYANG::pcre2)
+list(APPEND PKG_MODULE_DEPS PCRE2)
 string(APPEND PC_LIBS_PRIVATE " -lpcre2-8")
 
 # link libcbor if found
 if(CBOR_FOUND)
     target_link_libraries(yang PRIVATE LibYANG::cbor)
+    list(APPEND PKG_MODULE_DEPS CBOR)
     string(APPEND PC_LIBS_PRIVATE " -lcbor")
 endif()
 
@@ -476,6 +473,7 @@ find_package(XXHash)
 if(XXHASH_FOUND)
     add_definitions(-DLY_XXHASH_SUPPORT)
     target_link_libraries(yang PRIVATE LibYANG::xxhash)
+    list(APPEND PKG_MODULE_DEPS XXHash)
     string(APPEND PC_LIBS_PRIVATE " -lxxhash")
     message(STATUS "Hash algorithm: xxhash")
 
@@ -486,6 +484,9 @@ if(XXHASH_FOUND)
 else()
     message(STATUS "Hash algorithm: internal Jenkin's one-at-a-time")
 endif()
+
+# set sources
+target_sources(yang PRIVATE ${libsrc})
 
 # generated header list
 foreach(h IN LISTS gen_headers)
@@ -502,20 +503,24 @@ install(TARGETS yang EXPORT LibYANGTargets
     ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR})
 install(FILES ${headers} ${g_headers} DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/libyang)
 
-# CMake config package, for the build tree and the installation
+# private dependencies are needed only to link the static library
 if(BUILD_SHARED_LIBS)
-    # the package version is the SO version, which all the dependent projects check
-    gen_config_package(LibYANG ${LIBYANG_SOVERSION_FULL}
-        VARS
-            "PROJECT_VERSION" "${LIBYANG_VERSION}"
-            "HAVE_CBOR" "${LY_HAVE_CBOR}"
-            "YANG_MODULE_DIR" "${YANG_MODULE_DIR}"
-            "PLUGINS_DIR_EXTENSIONS" "${PLUGINS_DIR_EXTENSIONS}"
-            "PLUGINS_DIR_TYPES" "${PLUGINS_DIR_TYPES}")
-else()
-    message(STATUS "Static build, CMake config package is not installed")
+    set(PKG_MODULE_DEPS "")
 endif()
 
+# CMake config package, for the build tree and the installation
+# the package version is the SO version, which all the dependent projects check
+gen_config_package(LibYANG ${LIBYANG_SOVERSION_FULL}
+    MODULE_DEPENDENCIES
+        ${PKG_MODULE_DEPS}
+    VARS
+        "PROJECT_VERSION" "${LIBYANG_VERSION}"
+        "HAVE_CBOR" "${LY_HAVE_CBOR}"
+        "YANG_MODULE_DIR" "${YANG_MODULE_DIR}"
+        "PLUGINS_DIR_EXTENSIONS" "${PLUGINS_DIR_EXTENSIONS}"
+        "PLUGINS_DIR_TYPES" "${PLUGINS_DIR_TYPES}")
+
+# drop the leading space of the appended flags, only cosmetic in the .pc file
 string(STRIP "${PC_LIBS_PRIVATE}" PC_LIBS_PRIVATE)
 
 # generate and install pkg-config file

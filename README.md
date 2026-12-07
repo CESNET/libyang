@@ -200,7 +200,9 @@ package also defines variables holding the values libyang was built with, they a
 in [LibYANGConfig.doc](LibYANGConfig.doc).
 
 To use libyang from its build directory, pass `-DLibYANG_DIR=<libyang build directory>`.
-Static builds and older libyang releases provide no CMake package, use `pkg-config` with them.
+Older libyang releases provide no CMake package, use `pkg-config` with them. A CMake project
+linking a static libyang also needs the libraries libyang depends on. A static build supports no
+extension or type plugins.
 
 ## Bindings
 

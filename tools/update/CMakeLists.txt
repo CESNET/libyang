@@ -49,8 +49,8 @@ endif()
 add_library(${LIB_NAME} STATIC ${updatesrc} $<TARGET_OBJECTS:yang>)
 target_compile_definitions(${LIB_NAME} PUBLIC LIBYANG_BUILD)
 target_include_directories(${LIB_NAME} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_BINARY_DIR} ${PROJECT_BINARY_DIR})
-get_target_property(yang_linked_libraries yang LINK_LIBRARIES)
-target_link_libraries(${LIB_NAME} ${yang_linked_libraries})
+get_target_property(LY_LINKED_LIBRARIES yang LINK_LIBRARIES)
+target_link_libraries(${LIB_NAME} ${LY_LINKED_LIBRARIES})
 
 if(NOT YANGUPDATE_TEST_LIB)
     # yangupdate
