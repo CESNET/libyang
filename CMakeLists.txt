@@ -423,9 +423,6 @@ if(NOT BUILD_SHARED_LIBS)
 else()
     set(CMAKE_POSITION_INDEPENDENT_CODE TRUE)
     add_library(yang SHARED ${libsrc})
-    if(NOT WIN32)
-        set_target_properties(yang PROPERTIES COMPILE_FLAGS "-fvisibility=hidden")
-    endif()
     target_compile_definitions(yang PRIVATE LIBYANG_BUILD)
 
     if(WIN32)
@@ -445,7 +442,7 @@ if(WIN32)
     target_link_libraries(yang PUBLIC ws2_32)
 endif()
 
-set_target_properties(yang PROPERTIES VERSION ${LIBYANG_SOVERSION_FULL} SOVERSION ${LIBYANG_SOVERSION})
+set_target_properties(yang PROPERTIES C_VISIBILITY_PRESET hidden VERSION ${LIBYANG_SOVERSION_FULL} SOVERSION ${LIBYANG_SOVERSION})
 target_include_directories(yang PUBLIC $<BUILD_INTERFACE:${PROJECT_BINARY_DIR}/include> $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>)
 
 # link math
