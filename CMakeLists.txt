@@ -554,14 +554,16 @@ endif()
 # - add it after tests which may also update list of sources to format
 source_format(${format_sources})
 
+# clean cmake cache
+if(ENABLE_COMMON_TARGETS)
+    add_custom_target(cleancache
+            COMMAND make clean
+            COMMAND find . -iname '*cmake*' -not -name CMakeLists.txt -not -path './CMakeModules*' -exec rm -rf {} +
+            COMMAND rm -rf Makefile Doxyfile
+            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
+endif()
+
 # uninstall
 if(ENABLE_COMMON_TARGETS)
     add_custom_target(uninstall "${CMAKE_COMMAND}" -P "${CMAKE_MODULE_PATH}/uninstall.cmake")
 endif()
-
-# clean cmake cache
-add_custom_target(cclean
-        COMMAND make clean
-        COMMAND find . -iname '*cmake*' -not -name CMakeLists.txt -not -path './CMakeModules*' -exec rm -rf {} +
-        COMMAND rm -rf Makefile Doxyfile
-        WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
