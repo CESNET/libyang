@@ -16,6 +16,13 @@
 #endif
 #define _ISOC99_SOURCE /* vsnprintf */
 
+/* weak definitions, a static build links several libraries with the same compat functions (not supported by MSVC) */
+#if defined (__GNUC__) || defined (__llvm__)
+# define COMPAT_DECL __attribute__((weak))
+#else
+# define COMPAT_DECL
+#endif
+
 #include "compat.h"
 
 #include <errno.h>
@@ -33,7 +40,7 @@
 #include <unistd.h>
 
 #ifndef HAVE_VDPRINTF
-int
+COMPAT_DECL int
 vdprintf(int fd, const char *format, va_list ap)
 {
     FILE *stream;
@@ -50,7 +57,7 @@ vdprintf(int fd, const char *format, va_list ap)
 #endif
 
 #ifndef HAVE_ASPRINTF
-int
+COMPAT_DECL int
 asprintf(char **strp, const char *fmt, ...)
 {
     int ret;
@@ -65,7 +72,7 @@ asprintf(char **strp, const char *fmt, ...)
 #endif
 
 #ifndef HAVE_VASPRINTF
-int
+COMPAT_DECL int
 vasprintf(char **strp, const char *fmt, va_list ap)
 {
     va_list ap2;
@@ -85,7 +92,7 @@ vasprintf(char **strp, const char *fmt, va_list ap)
 #endif
 
 #ifndef HAVE_GETLINE
-ssize_t
+COMPAT_DECL ssize_t
 getline(char **lineptr, size_t *n, FILE *stream)
 {
     static char chunk[256];
@@ -131,7 +138,7 @@ getline(char **lineptr, size_t *n, FILE *stream)
 #endif
 
 #ifndef HAVE_STRNDUP
-char *
+COMPAT_DECL char *
 strndup(const char *s, size_t n)
 {
     char *buf;
@@ -152,7 +159,7 @@ strndup(const char *s, size_t n)
 #endif
 
 #ifndef HAVE_STRNSTR
-char *
+COMPAT_DECL char *
 strnstr(const char *s, const char *find, size_t slen)
 {
     char c, sc;
@@ -178,7 +185,7 @@ strnstr(const char *s, const char *find, size_t slen)
 #endif
 
 #ifndef HAVE_STRCHRNUL
-char *
+COMPAT_DECL char *
 strchrnul(const char *s, int c)
 {
     char *p = strchr(s, c);
@@ -189,7 +196,7 @@ strchrnul(const char *s, int c)
 #endif
 
 #ifndef HAVE_GET_CURRENT_DIR_NAME
-char *
+COMPAT_DECL char *
 get_current_dir_name(void)
 {
     char tmp[_POSIX_PATH_MAX];
@@ -209,7 +216,7 @@ get_current_dir_name(void)
 
 #ifndef _MSC_VER
 #ifndef HAVE_PTHREAD_MUTEX_TIMEDLOCK
-int
+COMPAT_DECL int
 pthread_mutex_timedlock(pthread_mutex_t *mutex, const struct timespec *abstime)
 {
     int64_t nsec_diff;
@@ -260,7 +267,7 @@ pthread_mutex_timedlock(pthread_mutex_t *mutex, const struct timespec *abstime)
 
 #ifndef HAVE_REALPATH
 #ifdef _WIN32
-char *
+COMPAT_DECL char *
 realpath(const char *path, char *resolved_path)
 {
     char *resolved = _fullpath(resolved_path, path, PATH_MAX);
@@ -272,7 +279,7 @@ realpath(const char *path, char *resolved_path)
 }
 
 #elif defined (__NetBSD__)
-char *
+COMPAT_DECL char *
 realpath(const char *path, char *resolved_path)
 {
     ssize_t nbytes;
@@ -291,7 +298,7 @@ realpath(const char *path, char *resolved_path)
 
 #ifndef HAVE_LOCALTIME_R
 #ifdef _WIN32
-struct tm *
+COMPAT_DECL struct tm *
 localtime_r(const time_t *timep, struct tm *result)
 {
     errno_t res = localtime_s(result, timep);
@@ -310,7 +317,7 @@ localtime_r(const time_t *timep, struct tm *result)
 
 #ifndef HAVE_GMTIME_R
 #ifdef _WIN32
-struct tm *
+COMPAT_DECL struct tm *
 gmtime_r(const time_t *timep, struct tm *result)
 {
     errno_t res = gmtime_s(result, timep);
@@ -328,7 +335,7 @@ gmtime_r(const time_t *timep, struct tm *result)
 #endif
 
 #ifndef HAVE_TIMEGM
-time_t
+COMPAT_DECL time_t
 timegm(struct tm *tm)
 {
     pthread_mutex_t tz_lock = PTHREAD_MUTEX_INITIALIZER;
@@ -363,7 +370,7 @@ timegm(struct tm *tm)
 
 #ifndef HAVE_SETENV
 #ifdef _WIN32
-int
+COMPAT_DECL int
 setenv(const char *name, const char *value, int overwrite)
 {
     int errcode = 0;
