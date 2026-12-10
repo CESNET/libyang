@@ -171,8 +171,12 @@ lyplg_type_store_instanceid_keys(const struct ly_ctx *ctx, const struct lysc_typ
     ly_temp_log_options(prev_lo);
     if (ret) {
         eitem = ly_err_last(ctx);
-        ret = ly_err_new(err, ret, LYVE_DATA, eitem->data_path, NULL, "%s", eitem->msg);
-        ly_err_clean((struct ly_ctx *)ctx, NULL);
+        if (eitem) {
+            ret = ly_err_new(err, ret, LYVE_DATA, eitem->data_path, NULL, "%s", eitem->msg);
+            ly_err_clean((struct ly_ctx *)ctx, NULL);
+        } else {
+            ret = ly_err_new(err, ret, LYVE_DATA, NULL, NULL, "Predicate parsing failed.");
+        }
         goto cleanup;
     }
     val->ctx = ctx;
