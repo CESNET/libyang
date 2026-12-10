@@ -734,6 +734,23 @@ LIBYANG_API_DECL int ly_ctx_compiled_size(const struct ly_ctx *ctx);
 LIBYANG_API_DECL LY_ERR ly_ctx_compiled_print(const struct ly_ctx *ctx, void *mem, void **mem_end);
 
 /**
+ * @brief Print (serialize) a compiled context (without any parsed modules) into a pre-allocated memory chunk.
+ *
+ * This function is similar to ::ly_ctx_compiled_print() but allows serializing the context into a different memory
+ * chunk that will eventually be used by the process reading this context. For example, using this function the context
+ * can be printed and prepared for an embedded device that has a fixed address where it expects the context to be
+ * available but such an address is not available to be mapped by the host system.
+ *
+ * @param[in] ctx Compiled context to print.
+ * @param[in] target_address Address that will use the process for this context when calling ::ly_ctx_new_printed().
+ * @param[in] mem Memory to print to, must be large enough.
+ * @param[out] mem_end Optional pointer after the printed context.
+ * @return LY_ERR value.
+ */
+LIBYANG_API_DECL LY_ERR ly_ctx_compiled_print_address(const struct ly_ctx *ctx, void *target_address, void *mem,
+        void **mem_end);
+
+/**
  * @brief Create a (immutable) context that was printed into a memory chunk.
  *
  * This function allows a given thread to create only one printed context at a particular memory address at any time.

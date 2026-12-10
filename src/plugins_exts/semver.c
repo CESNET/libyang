@@ -642,17 +642,15 @@ version_compiled_size(const struct lysc_ext_instance *ext, struct ly_ht *UNUSED(
 }
 
 static LY_ERR
-version_compiled_print(const struct lysc_ext_instance *orig_ext, struct lysc_ext_instance *ext, struct ly_ht *UNUSED(addr_ht),
-        struct ly_set *UNUSED(ptr_set), void **mem)
+version_compiled_print(const struct lysc_ext_instance *orig_ext, struct lysc_ext_instance *ext, struct ly_ctxp_ctx *pc)
 {
     struct lys_ext_instance_semver *semver, *orig_semver;
-    int size;
 
     orig_semver = orig_ext->compiled;
 
     /* ext structure */
-    semver = ext->compiled = *mem;
-    *mem = (char *)*mem + LY_CTXP_MEM_SIZE(sizeof *semver);
+    lyplg_ext_compiled_print_alloc(sizeof *semver, pc, (void **)&ext->compiled);
+    semver = ext->compiled;
     memset(semver, 0, sizeof *semver);
 
     /* copy version numbers and compat */
@@ -663,18 +661,12 @@ version_compiled_print(const struct lysc_ext_instance *orig_ext, struct lysc_ext
 
     /* copy strings */
     if (orig_semver->pre_release_meta) {
-        size = strlen(orig_semver->pre_release_meta) + 1;
-
-        semver->pre_release_meta = *mem;
-        *mem = (char *)*mem + LY_CTXP_MEM_SIZE(size);
-        memcpy(semver->pre_release_meta, orig_semver->pre_release_meta, size);
+        lyplg_ext_compiled_print_alloc(strlen(orig_semver->pre_release_meta) + 1, pc, (void **)&semver->pre_release_meta);
+        strcpy(semver->pre_release_meta, orig_semver->pre_release_meta);
     }
     if (orig_semver->build_meta) {
-        size = strlen(orig_semver->build_meta) + 1;
-
-        semver->build_meta = *mem;
-        *mem = (char *)*mem + LY_CTXP_MEM_SIZE(size);
-        memcpy(semver->build_meta, orig_semver->build_meta, size);
+        lyplg_ext_compiled_print_alloc(strlen(orig_semver->build_meta) + 1, pc, (void **)&semver->build_meta);
+        strcpy(semver->build_meta, orig_semver->build_meta);
     }
 
     return LY_SUCCESS;

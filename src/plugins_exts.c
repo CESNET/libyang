@@ -23,6 +23,7 @@
 #include "ly_array.h"
 #include "ly_common.h"
 #include "parser_internal.h"
+#include "printer_context.h"
 #include "printer_internal.h"
 #include "schema_compile.h"
 #include "schema_compile_amend.h"
@@ -445,32 +446,48 @@ lyplg_ext_compiled_stmts_storage_size(const struct lysc_ext_substmt *substmts, s
 {
     LY_CHECK_ARG_RET(NULL, substmts, addr_ht, -1);
 
-    return ly_ctx_compiled_ext_stmts_storage_size(substmts, addr_ht);
+    return ly_ctxp_ext_stmts_storage_size(substmts, addr_ht);
 }
 
 LIBYANG_API_DEF LY_ERR
 lyplg_ext_compiled_stmts_storage_print(const struct lysc_ext_substmt *orig_substmts, struct lysc_ext_substmt *substmts,
-        struct ly_ht *addr_ht, struct ly_set *ptr_set, void **mem)
+        struct ly_ctxp_ctx *pc)
 {
-    LY_CHECK_ARG_RET(NULL, orig_substmts, substmts, addr_ht, ptr_set, mem, LY_EINVAL);
+    LY_CHECK_ARG_RET(NULL, orig_substmts, substmts, pc, LY_EINVAL);
 
-    return ly_ctx_compiled_ext_stmts_storage_print(orig_substmts, substmts, addr_ht, ptr_set, mem);
+    return ly_ctxp_ext_stmts_storage_print(orig_substmts, substmts, pc);
 }
 
-LIBYANG_API_DEF void *
-lyplg_ext_compiled_print_get_addr(const struct ly_ht *addr_ht, const void *addr)
+LIBYANG_API_DEF void
+lyplg_ext_compiled_print_alloc(uint32_t size, struct ly_ctxp_ctx *pc, void **ptr)
 {
-    LY_CHECK_ARG_RET(NULL, addr_ht, addr, NULL);
+    LY_CHECK_ARG_RET(NULL, size, pc, ptr, );
 
-    return ly_ctx_compiled_addr_ht_get(addr_ht, addr, 1);
+    ly_ctxp_alloc(size, pc, ptr);
+}
+
+LIBYANG_API_DEF void
+lyplg_ext_compiled_print_get_addr(const void *addr, struct ly_ctxp_ctx *pc, void **ptr)
+{
+    LY_CHECK_ARG_RET(NULL, addr, pc, ptr, );
+
+    ly_ctxp_ref_ht_get(addr, 1, pc, ptr);
 }
 
 LIBYANG_API_DEF LY_ERR
-lyplg_ext_compiled_print_add_addr(struct ly_ht *addr_ht, const void *orig_addr, const void *addr)
+lyplg_ext_compiled_print_add_addr(const void *orig_addr, const void *addr, struct ly_ht *ref_ht)
 {
-    LY_CHECK_ARG_RET(NULL, addr_ht, orig_addr, addr, LY_EINVAL);
+    LY_CHECK_ARG_RET(NULL, orig_addr, addr, ref_ht, LY_EINVAL);
 
-    return ly_ctx_compiled_addr_ht_add(addr_ht, orig_addr, addr);
+    return ly_ctxp_ref_ht_add(orig_addr, addr, ref_ht);
+}
+
+LIBYANG_API_DEF void
+lyplg_ext_compiled_print_ptr_ref_addr(const void *ctx_addr, struct ly_ctxp_ctx *pc, void **ptr)
+{
+    LY_CHECK_ARG_RET(NULL, ctx_addr, pc, ptr, );
+
+    ly_ctxp_ptr_ref_add(ctx_addr, pc, ptr);
 }
 
 LIBYANG_API_DEF const char *
@@ -667,7 +684,7 @@ cleanup:
 }
 
 LIBYANG_API_DEF LY_ERR
-lyplg_ext_set_parent_ctx(struct ly_ctx *ctx, const struct ly_ctx *parent_ctx)
+lyplg_ext_set_parent_ctx(struct ly_ctx *ctx, const struct ly_ctx *parent_ctx, struct ly_ctxp_ctx *pc)
 {
     const struct ly_ctx *c;
 
@@ -703,6 +720,10 @@ lyplg_ext_set_parent_ctx(struct ly_ctx *ctx, const struct ly_ctx *parent_ctx)
         LY_CHECK_RET(ly_ctx_data_add(ctx));
     }
 
-    ctx->parent_ctx = (struct ly_ctx *)parent_ctx;
+    if (pc) {
+        lyplg_ext_compiled_print_ptr_ref_addr(parent_ctx, pc, (void **)&ctx->parent_ctx);
+    } else {
+        ctx->parent_ctx = (struct ly_ctx *)parent_ctx;
+    }
     return LY_SUCCESS;
 }

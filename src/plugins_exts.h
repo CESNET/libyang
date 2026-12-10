@@ -98,7 +98,7 @@ extern "C" {
 /**
  * @brief Extensions API version
  */
-#define LYPLG_EXT_API_VERSION 12
+#define LYPLG_EXT_API_VERSION 13
 
 /**
  * @brief Mask for an operation statement.
@@ -878,80 +878,101 @@ LIBYANG_API_DECL void lyplg_ext_cfree_instance_substatements(const struct ly_ctx
  * define this callback.
  *
  * @param[in] ext Compiled extension structure.
- * @param[in,out] addr_ht Hash table with addresses of shared structures that were already accounted for, can be added to.
+ * @param[in,out] ref_ht Hash table with addresses of shared structures that were already accounted for, can be added to.
  * @return Total size of the custom compiled structures and the substmts array. Always use ::LY_CTXP_MEM_SIZE when
  * adding to the size for correct alignment.
  * @return -1 on error.
  */
-typedef int (*lyplg_ext_compiled_size_clb)(const struct lysc_ext_instance *ext, struct ly_ht *addr_ht);
+typedef int (*lyplg_ext_compiled_size_clb)(const struct lysc_ext_instance *ext, struct ly_ht *ref_ht);
 
 /**
  * @brief Get the size of the compiled substatements storage.
  *
  * @param[in] substmts Compiled extension instance substatements array.
- * @param[in,out] addr_ht Hash table with addresses of shared structures that were already accounted for, can be added to.
+ * @param[in,out] ref_ht Hash table with addresses of shared structures that were already accounted for, can be added to.
  * @return Total size of the subtmts storage;
  * @return -1 on error.
  */
-LIBYANG_API_DECL int lyplg_ext_compiled_stmts_storage_size(const struct lysc_ext_substmt *substmts, struct ly_ht *addr_ht);
+LIBYANG_API_DECL int lyplg_ext_compiled_stmts_storage_size(const struct lysc_ext_substmt *substmts, struct ly_ht *ref_ht);
 
 /*
  * compiled print
  */
 
 /**
+ * @brief Context for the YANG context printer.
+ */
+struct ly_ctxp_ctx {
+    void *mem;              /**< pointer to mapped memory to write to, moved after every write */
+    int64_t addr_off;       /**< offset of the printed context address compared to the real mapped address @p mem */
+    struct ly_set *ptr_set; /**< set with pointers to the */
+    struct ly_ht *ref_ht;   /**< hash table with pairs of addresses of shared structures to be printed and their
+                                 printed addresses, can be added to */
+    struct ly_set *ref_set; /**< set with references to other structures to be set to printed context addresses */
+};
+
+/**
  * @brief Callback to print (serialize) the custom compiled structure and substmts array storage.
  *
  * @param[in] orig_ext Compiled extension structure to print.
  * @param[in,out] ext Printed extension structure to modify.
- * @param[in,out] mem Memory chunk of the size returned by ::lyplg_ext_compiled_size_clb() to print into, is moved
- * after all the printed data. Always use ::LY_CTXP_MEM_SIZE when moving @p mem for correct alignment.
- * @param[in,out] ptr_set Set with pointers to set to printed addresses.
- * @param[in,out] addr_ht Hash table with pairs of addresses of shared structures to be printed and their printed
- * addresses, can be added to.
+ * @param[in,out] pc Context for printing YANG context.
  * @return LY_SUCCESS on success.
  * @return LY_ERR on error.
  */
 typedef LY_ERR (*lyplg_ext_compiled_print_clb)(const struct lysc_ext_instance *orig_ext, struct lysc_ext_instance *ext,
-        struct ly_ht *addr_ht, struct ly_set *ptr_set, void **mem);
+        struct ly_ctxp_ctx *pc);
 
 /**
  * @brief Print the substatements array storage and assign it to the serialized extension instance substatements array.
  *
  * @param[in] orig_substmts Extension instance substatements to print.
  * @param[in,out] substmts Serialized extension structure substatements whose storage to modify.
- * @param[in,out] addr_ht Hash table with pairs of addresses of shared structures to be printed and their printed
- * addresses, can be added to.
- * @param[in,out] ptr_set Set with pointers to set to printed addresses.
- * @param[in,out] mem Memory chunk to print into, is moved after all the printed data.
+ * @param[in,out] pc Context for printing YANG context.
  * @return LY_SUCCESS on success;
  * @return LY_ERR on error.
  */
 LIBYANG_API_DECL LY_ERR lyplg_ext_compiled_stmts_storage_print(const struct lysc_ext_substmt *orig_substmts,
-        struct lysc_ext_substmt *substmts, struct ly_ht *addr_ht, struct ly_set *ptr_set, void **mem);
+        struct lysc_ext_substmt *substmts, struct ly_ctxp_ctx *pc);
+
+/**
+ * @brief Allocate memory for a printed context structure.
+ *
+ * @param[in] size Size of the memory.
+ * @param[in,out] pc Context for printing YANG context.
+ * @param[out] ptr Allocated pointer.
+ */
+LIBYANG_API_DECL void lyplg_ext_compiled_print_alloc(uint32_t size, struct ly_ctxp_ctx *pc, void **ptr);
 
 /**
  * @brief Get the printed address of a shared structure, in case it has already been printed.
  *
- * @param[in] addr_ht Hash table with all the printed addresses of shared structures.
  * @param[in] addr Address of the original shared structure to be printed.
- * @return Address of the printed shared structure;
- * @return NULL if the address was not found.
+ * @param[in,out] pc Context for printing YANG context.
+ * @param[out] ptr Pointer to the printed shared structure, set to NULL if not found.
  */
-LIBYANG_API_DECL void *lyplg_ext_compiled_print_get_addr(const struct ly_ht *addr_ht, const void *addr);
+LIBYANG_API_DECL void lyplg_ext_compiled_print_get_addr(const void *addr, struct ly_ctxp_ctx *pc, void **ptr);
 
 /**
  * @brief Add a printed address of a shared structure to be reused by later prints.
  *
- * @param[in,out] addr_ht Hash table with pairs of addresses of shared structures to be printed and their printed
- * addresses, is added to.
  * @param[in] orig_addr Address of the original shared structure that was printed.
  * @param[in] addr Address of the printed structure to be reused.
+ * @param[in,out] ref_ht Hash table with pairs of addresses of shared structures to be printed and their printed
+ * addresses, is added to.
  * @return LY_SUCCESS on success;
  * @return LY_ERR on error.
  */
-LIBYANG_API_DECL LY_ERR lyplg_ext_compiled_print_add_addr(struct ly_ht *addr_ht, const void *orig_addr,
-        const void *addr);
+LIBYANG_API_DECL LY_ERR lyplg_ext_compiled_print_add_addr(const void *orig_addr, const void *addr, struct ly_ht *ref_ht);
+
+/**
+ * @brief Assign a reference in the printed context to a structure in the printed context.
+ *
+ * @param[in] ctx_addr Address of the structure to assign.
+ * @param[in,out] pc Context for printing YANG context.
+ * @param[out] ptr Pointer to the reference to assign.
+ */
+LIBYANG_API_DECL void lyplg_ext_compiled_print_ptr_ref_addr(const void *ctx_addr, struct ly_ctxp_ctx *pc, void **ptr);
 
 /**
  * @brief Extension plugin implementing various aspects of a YANG extension.
@@ -1054,10 +1075,12 @@ LIBYANG_API_DECL LY_ERR lyplg_ext_get_data(const struct ly_ctx *ctx, const struc
  *
  * @param[in] ctx Context to change.
  * @param[in] parent_ctx Parent context to set.
+ * @param[in,out] pc Context for printing YANG context, if available.
  * @return LY_SUCCESS on success.
  * @return LY_ERR on error.
  */
-LIBYANG_API_DECL LY_ERR lyplg_ext_set_parent_ctx(struct ly_ctx *ctx, const struct ly_ctx *parent_ctx);
+LIBYANG_API_DECL LY_ERR lyplg_ext_set_parent_ctx(struct ly_ctx *ctx, const struct ly_ctx *parent_ctx,
+        struct ly_ctxp_ctx *pc);
 
 /**
  * @brief Expand parent-reference xpath expressions

@@ -46,7 +46,7 @@ help(void)
             "                                       If not set, the latest revision is found based\n"
             "                                       on the compiled plugins.\n"
             "  -G, --new-module-features=FEATURE*   Specific features that should be enabled in the\n"
-            "                                       new module of the updated data. Useful is there\n"
+            "                                       new module of the updated data. Useful if there\n"
             "                                       is not an unambiguous chain of the plugins to use\n"
             "                                       to select the final plugin this way. Use no argument\n"
             "                                       for no enabled features.\n"

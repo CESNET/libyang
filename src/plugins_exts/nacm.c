@@ -158,7 +158,7 @@ nacm_compiled_size(const struct lysc_ext_instance *UNUSED(ext), struct ly_ht *UN
 
 static LY_ERR
 nacm_compiled_print(const struct lysc_ext_instance *orig_ext, struct lysc_ext_instance *ext,
-        struct ly_ht *UNUSED(addr_ht), struct ly_set *UNUSED(ptr_set), void **UNUSED(mem))
+        struct ly_ctxp_ctx *UNUSED(pc))
 {
     /* copy the NACM extension "value" */
     ext->compiled = orig_ext->compiled;

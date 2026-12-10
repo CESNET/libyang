@@ -12,6 +12,8 @@
  *     https://opensource.org/licenses/BSD-3-Clause
  */
 
+#include "printer_context.h"
+
 #include <assert.h>
 #include <stdint.h>
 #include <stdlib.h>
@@ -41,16 +43,13 @@
  *
  * @param[in] ORIG_ARRAY Sized array to print.
  * @param[in,out] ARRAY Printed sized array.
- * @param[in,out] MEM Memory to use.
+ * @param[in,out] PC Context for printing YANG context.
  */
-#define CTXP_SIZED_ARRAY(ORIG_ARRAY, ARRAY, MEM) \
+#define CTXP_SIZED_ARRAY(ORIG_ARRAY, ARRAY, PC) \
         if (ORIG_ARRAY) { \
             LYA_COUNT_T count = LYA_COUNT(ORIG_ARRAY); \
-            memcpy(*MEM, &count, sizeof count); \
-            *MEM = (char *)*MEM + LY_CTXP_MEM_SIZE(sizeof count); \
-            \
-            ARRAY = *MEM; \
-            *MEM = (char *)*MEM + LY_CTXP_MEM_SIZE(count * sizeof *ORIG_ARRAY); \
+            ctxp_write(&count, sizeof count, PC, NULL); \
+            ly_ctxp_alloc(count * sizeof *(ORIG_ARRAY), PC, (void **)&(ARRAY)); \
         } else { \
             ARRAY = NULL; \
         }
@@ -61,18 +60,18 @@
  * @param[in] FUNC Function to call to fill the structure.
  * @param[in] ORIG_PTR Pointer to the structure to print.
  * @param[in] PTR Pointer to the printed structure.
- * @param[in] ADDR_HT addr_ht.
- * @param[in] PTR_SET ptr_set.
+ * @param[in,out] PC Context for printing YANG context.
  * @param[in,out] MEM mem.
  */
-#define CTXP_OPTIONAL_STRUCT(FUNC, ORIG_PTR, PTR, ADDR_HT, PTR_SET, MEM) \
+#define CTXP_OPTIONAL_STRUCT(FUNC, ORIG_PTR, PTR, PC) \
         if (ORIG_PTR) { \
-            PTR = *MEM; \
-            *MEM = (char *)*MEM + LY_CTXP_MEM_SIZE(sizeof *PTR); \
-            FUNC(ORIG_PTR, PTR, ADDR_HT, PTR_SET, MEM); \
+            ly_ctxp_alloc(sizeof *(PTR), PC, (void **)&(PTR)); \
+            FUNC(ORIG_PTR, PTR, PC); \
         } else { \
             PTR = NULL; \
         }
+
+static void ctxp_node(const struct lysc_node *orig_node, struct lysc_node *node, struct ly_ctxp_ctx *pc);
 
 static void
 ctxs_dict_strings(const struct ly_ht *ht, int *size)
@@ -483,7 +482,11 @@ ctxs_compiled(const struct lysc_module *compiled, struct ly_ht *ht, int *size)
     /* compiled module */
     *size += LY_CTXP_MEM_SIZE(sizeof *compiled);
 
-    *size += CTXS_SIZED_ARRAY(compiled->features);
+    /* ending NULL is not in the count */
+    if (compiled->features) {
+        *size += LY_CTXP_MEM_SIZE(sizeof(LYA_COUNT_T));
+        *size += LY_CTXP_MEM_SIZE((LYA_COUNT(compiled->features) + 1) * sizeof *compiled->features);
+    }
     LY_LIST_FOR(compiled->data, node) {
         ctxs_node(node, ht, size);
     }
@@ -543,7 +546,7 @@ ctxs_module(const struct lys_module *mod, struct ly_ht *ht, int *size)
 }
 
 void
-ly_ctx_compiled_size_context(const struct ly_ctx *ctx, struct ly_ht *addr_ht, int *size)
+ly_ctxp_context_size(const struct ly_ctx *ctx, struct ly_ht *ref_ht, int *size)
 {
     uint32_t i;
     const struct lys_module *mod;
@@ -560,12 +563,12 @@ ly_ctx_compiled_size_context(const struct ly_ctx *ctx, struct ly_ht *addr_ht, in
         mod = ctx->modules.objs[i];
 
         /* modules */
-        ctxs_module(mod, addr_ht, size);
+        ctxs_module(mod, ref_ht, size);
     }
 }
 
 int
-ly_ctx_compiled_ext_stmts_storage_size(const struct lysc_ext_substmt *substmts, struct ly_ht *addr_ht)
+ly_ctxp_ext_stmts_storage_size(const struct lysc_ext_substmt *substmts, struct ly_ht *ref_ht)
 {
     LYA_COUNT_T u;
     int size = 0;
@@ -597,12 +600,12 @@ ly_ctx_compiled_ext_stmts_storage_size(const struct lysc_ext_substmt *substmts, 
 
             /* ht check, make sure the node list is stored only once */
             hash = lyht_hash((const char *)&node, sizeof node);
-            if (lyht_insert(addr_ht, &node, hash, NULL) == LY_EEXIST) {
+            if (lyht_insert(ref_ht, &node, hash, NULL) == LY_EEXIST) {
                 break;
             }
 
             LY_LIST_FOR(node, node) {
-                ctxs_node(node, addr_ht, &size);
+                ctxs_node(node, ref_ht, &size);
             }
             break;
         case LY_STMT_ARGUMENT:
@@ -621,7 +624,7 @@ ly_ctx_compiled_ext_stmts_storage_size(const struct lysc_ext_substmt *substmts, 
             break;
         case LY_STMT_BIT:
         case LY_STMT_ENUM:
-            ctxs_enums(*substmts[u].storage_p, addr_ht, &size);
+            ctxs_enums(*substmts[u].storage_p, ref_ht, &size);
             break;
         case LY_STMT_CONFIG:
         case LY_STMT_MANDATORY:
@@ -636,26 +639,26 @@ ly_ctx_compiled_ext_stmts_storage_size(const struct lysc_ext_substmt *substmts, 
             /* number stored directly */
             break;
         case LY_STMT_EXTENSION_INSTANCE:
-            ctxs_exts(*substmts[u].storage_p, addr_ht, &size);
+            ctxs_exts(*substmts[u].storage_p, ref_ht, &size);
             break;
         case LY_STMT_IDENTITY:
-            ctxs_identities(*substmts[u].storage_p, addr_ht, &size);
+            ctxs_identities(*substmts[u].storage_p, ref_ht, &size);
             break;
         case LY_STMT_LENGTH:
         case LY_STMT_RANGE:
-            ctxs_range(*substmts[u].storage_p, addr_ht, &size);
+            ctxs_range(*substmts[u].storage_p, ref_ht, &size);
             break;
         case LY_STMT_MUST:
-            ctxs_musts(*substmts[u].storage_p, addr_ht, &size);
+            ctxs_musts(*substmts[u].storage_p, ref_ht, &size);
             break;
         case LY_STMT_PATTERN:
-            ctxs_patterns(*substmts[u].storage_p, addr_ht, &size);
+            ctxs_patterns(*substmts[u].storage_p, ref_ht, &size);
             break;
         case LY_STMT_TYPE:
-            ctxs_type(*substmts[u].storage_p, addr_ht, &size);
+            ctxs_type(*substmts[u].storage_p, ref_ht, &size);
             break;
         case LY_STMT_WHEN:
-            ctxs_when(*substmts[u].storage_p, addr_ht, &size);
+            ctxs_when(*substmts[u].storage_p, ref_ht, &size);
             break;
         case LY_STMT_IF_FEATURE:
             /* not compiled, but can be a substatement */
@@ -699,20 +702,142 @@ cleanup:
     return size;
 }
 
-static void ctxp_node(const struct lysc_node *orig_node, struct lysc_node *node, struct ly_ht *addr_ht,
-        struct ly_set *ptr_set, void **mem);
-
-static void
-ctxp_set(const struct ly_set *orig_set, struct ly_set *set, void **mem)
+void *
+ly_ctxp_alloc(uint32_t size, struct ly_ctxp_ctx *pc, void **ptr)
 {
-    set->size = orig_set->count;
-    set->count = orig_set->count;
-    set->objs = *mem;
-    *mem = (char *)*mem + LY_CTXP_MEM_SIZE(set->count * sizeof set->objs);
+    void *trg = NULL;
+
+    /* chunk starts at the current address */
+    if (ptr) {
+        *ptr = pc->mem;
+
+        /* remember to move at the end */
+        if (pc->addr_off) {
+            ly_set_add(pc->ptr_set, ptr, 1, NULL);
+        }
+    } else {
+        trg = pc->mem;
+    }
+
+    /* move after the used memory and align it */
+    pc->mem = (char *)pc->mem + LY_CTXP_MEM_SIZE(size);
+
+    /* return NULL or the target pointer */
+    return trg;
+}
+
+/**
+ * @brief Write a serialized data chunk to the mapped memory.
+ *
+ * @param[in] src Source data to read from.
+ * @param[in] size Real size of the data to write.
+ * @param[in,out] pc Context for printing YANG context.
+ * @param[out] ptr Allocated data chunk, stored in @p pc->ptr_set and must be address of a pointer to the printed context.
+ * @return Allocated data chunk, use if @p ptr is NULL and is not stored in @p pc->ptr_set.
+ */
+static void *
+ctxp_write(const void *src, uint32_t size, struct ly_ctxp_ctx *pc, void **ptr)
+{
+    void *trg;
+
+    /* alloc memory */
+    trg = ly_ctxp_alloc(size, pc, ptr);
+
+    /* write the data */
+    if (ptr) {
+        memcpy(*ptr, src, size);
+    } else {
+        memcpy(trg, src, size);
+    }
+
+    /* return NULL or the target pointer */
+    return trg;
+}
+
+void
+ly_ctxp_ref_ht_get(const void *orig_addr, ly_bool ignore_not_found, struct ly_ctxp_ctx *pc, void **ptr)
+{
+    struct ctxp_ht_ref val = {0}, *val_p;
+    uint32_t hash;
+
+    *ptr = NULL;
+
+    if (!orig_addr) {
+        return;
+    }
+
+    val.orig_addr = orig_addr;
+    hash = lyht_hash((const char *)&orig_addr, sizeof orig_addr);
+
+    /* try to find the orig_addr */
+    if (lyht_find(pc->ref_ht, &val, hash, (void **)&val_p) == LY_ENOTFOUND) {
+        if (!ignore_not_found) {
+            assert(0);
+            LOGINT(NULL);
+        }
+    } else {
+        *ptr = (void *)val_p->ctx_addr;
+
+        /* remember to move at the end */
+        if (pc->addr_off) {
+            ly_set_add(pc->ptr_set, ptr, 1, NULL);
+        }
+    }
+}
+
+LY_ERR
+ly_ctxp_ref_ht_add(const void *orig_addr, const void *ctx_addr, struct ly_ht *ref_ht)
+{
+    struct ctxp_ht_ref val;
+    uint32_t hash;
+
+    val.orig_addr = orig_addr;
+    val.ctx_addr = ctx_addr;
+    hash = lyht_hash((const char *)&orig_addr, sizeof orig_addr);
+
+    /* insert the value */
+    return lyht_insert(ref_ht, &val, hash, NULL);
+}
+
+/**
+ * @brief Assign a reference in the original context to a structure in the printed context.
+ *
+ * @param[in] orig_addr Address of the structure to assign.
+ * @param[in,out] pc Context for printing YANG context.
+ * @param[out] ptr Pointer to the reference to assign.
+ */
+static void
+ly_ctxp_orig_ref_add(const void *orig_addr, struct ly_ctxp_ctx *pc, void **ptr)
+{
+    /* set the original address */
+    *ptr = (void *)orig_addr;
+
+    /* remember to replace it at the end */
+    ly_set_add(pc->ref_set, ptr, 1, NULL);
+}
+
+void
+ly_ctxp_ptr_ref_add(const void *ctx_addr, struct ly_ctxp_ctx *pc, void **ptr)
+{
+    /* set the context address (reference) */
+    *ptr = (void *)ctx_addr;
+
+    /* remember to move at the end */
+    if (pc->addr_off) {
+        ly_set_add(pc->ptr_set, ptr, 1, NULL);
+    }
 }
 
 static void
-ctxp_dict_strings(const struct ly_ht *orig_dict, struct ly_ht *addr_ht, void **mem)
+ctxp_set(const struct ly_set *orig_set, struct ly_set *set, struct ly_ctxp_ctx *pc)
+{
+    set->size = orig_set->count;
+    set->count = orig_set->count;
+    ctxp_write(orig_set->objs, set->count * sizeof set->objs, pc, (void **)&set->objs);
+}
+
+static void
+ctxp_dict_strings(const struct ly_ht *orig_dict, struct ly_ctxp_ctx *pc)
 {
     struct ly_ht_rec *rec;
     struct ly_dict_rec *dict_rec;
@@ -726,49 +851,43 @@ ctxp_dict_strings(const struct ly_ht *orig_dict, struct ly_ht *addr_ht, void **m
         /* strings */
         len = strlen(dict_rec->value) + 1;
         orig_str = dict_rec->value;
-
-        str = *mem;
-        *mem = (char *)*mem + LY_CTXP_MEM_SIZE(len);
-
-        memcpy(str, orig_str, len);
+        str = ctxp_write(orig_str, len, pc, NULL);
 
         /* shared */
-        ly_ctx_compiled_addr_ht_add(addr_ht, orig_str, str);
+        ly_ctxp_ref_ht_add(orig_str, str, pc->ref_ht);
     }
 }
 
 static void
-ctxp_ext(const struct lysc_ext_instance *orig_ext, struct lysc_ext_instance *ext, struct ly_ht *addr_ht,
-        struct ly_set *ptr_set, void **mem)
+ctxp_ext(const struct lysc_ext_instance *orig_ext, struct lysc_ext_instance *ext, struct ly_ctxp_ctx *pc)
 {
     LYA_COUNT_T u;
     struct lyplg_ext *ext_plg;
 
     if (orig_ext->exts) {
         /* may be referenced in the parent */
-        ly_ctx_compiled_addr_ht_add(addr_ht, orig_ext, ext);
+        ly_ctxp_ref_ht_add(orig_ext, ext, pc->ref_ht);
     }
 
     /* def, argument, module, only a reference */
-    ext->def = orig_ext->def;
-    ly_set_add(ptr_set, &ext->def, 1, NULL);
-    ext->argument = ly_ctx_compiled_addr_ht_get(addr_ht, orig_ext->argument, 0);
-    ext->module = ly_ctx_compiled_addr_ht_get(addr_ht, orig_ext->module, 0);
+    ly_ctxp_orig_ref_add(orig_ext->def, pc, (void **)&ext->def);
+    ly_ctxp_ref_ht_get(orig_ext->argument, 0, pc, (void **)&ext->argument);
+    ly_ctxp_ref_ht_get(orig_ext->module, 0, pc, (void **)&ext->module);
 
     /* exts */
-    CTXP_SIZED_ARRAY(orig_ext->exts, ext->exts, mem);
+    CTXP_SIZED_ARRAY(orig_ext->exts, ext->exts, pc);
     LYA_FOR(orig_ext->exts, u) {
-        ctxp_ext(&orig_ext->exts[u], &ext->exts[u], addr_ht, ptr_set, mem);
+        ctxp_ext(&orig_ext->exts[u], &ext->exts[u], pc);
     }
 
     /* parent, only a reference */
     ext->parent = orig_ext->parent;
-    ly_set_add(ptr_set, &ext->parent, 1, NULL);
+    ly_set_add(pc->ref_set, &ext->parent, 1, NULL);
     ext->parent_stmt = orig_ext->parent_stmt;
     ext->parent_stmt_index = orig_ext->parent_stmt_index;
 
     /* substmts */
-    CTXP_SIZED_ARRAY(orig_ext->substmts, ext->substmts, mem);
+    CTXP_SIZED_ARRAY(orig_ext->substmts, ext->substmts, pc);
     LYA_FOR(orig_ext->substmts, u) {
         ext->substmts[u].stmt = orig_ext->substmts[u].stmt;
         ext->substmts[u].storage_p = NULL;
@@ -776,45 +895,29 @@ ctxp_ext(const struct lysc_ext_instance *orig_ext, struct lysc_ext_instance *ext
 
     /* compiled, substmts storage, use the plugin */
     if (ext->def->plugin_ref && (ext_plg = LYSC_GET_EXT_PLG(ext->def->plugin_ref))->compiled_print) {
-        ext_plg->compiled_print(orig_ext, ext, addr_ht, ptr_set, mem);
+        ext_plg->compiled_print(orig_ext, ext, pc);
     } else {
         ext->compiled = NULL;
     }
 }
 
 static void
-ctxp_expr(const struct lyxp_expr *orig_exp, struct lyxp_expr *exp, void **mem)
+ctxp_expr(const struct lyxp_expr *orig_exp, struct lyxp_expr *exp, struct ly_ctxp_ctx *pc)
 {
     uint32_t i, len;
 
-    exp->expr = *mem;
-    *mem = (char *)*mem + LY_CTXP_MEM_SIZE(strlen(orig_exp->expr) + 1);
-    memcpy(exp->expr, orig_exp->expr, strlen(orig_exp->expr) + 1);
+    ctxp_write(orig_exp->expr, strlen(orig_exp->expr) + 1, pc, (void **)&exp->expr);
+    ctxp_write(orig_exp->tokens, orig_exp->used * sizeof *exp->tokens, pc, (void **)&exp->tokens);
+    ctxp_write(orig_exp->tok_pos, orig_exp->used * sizeof *exp->tok_pos, pc, (void **)&exp->tok_pos);
+    ctxp_write(orig_exp->tok_len, orig_exp->used * sizeof *exp->tok_len, pc, (void **)&exp->tok_len);
 
-    exp->tokens = *mem;
-    *mem = (char *)*mem + LY_CTXP_MEM_SIZE(orig_exp->used * sizeof *exp->tokens);
-    memcpy(exp->tokens, orig_exp->tokens, orig_exp->used * sizeof *exp->tokens);
-
-    exp->tok_pos = *mem;
-    *mem = (char *)*mem + LY_CTXP_MEM_SIZE(orig_exp->used * sizeof *exp->tok_pos);
-    memcpy(exp->tok_pos, orig_exp->tok_pos, orig_exp->used * sizeof *exp->tok_pos);
-
-    exp->tok_len = *mem;
-    *mem = (char *)*mem + LY_CTXP_MEM_SIZE(orig_exp->used * sizeof *exp->tok_len);
-    memcpy(exp->tok_len, orig_exp->tok_len, orig_exp->used * sizeof *exp->tok_len);
-
-    exp->repeat = *mem;
-    *mem = (char *)*mem + LY_CTXP_MEM_SIZE(orig_exp->used * sizeof *exp->repeat);
+    ctxp_write(orig_exp->repeat, orig_exp->used * sizeof *exp->repeat, pc, (void **)&exp->repeat);
     for (i = 0; i < orig_exp->used; ++i) {
         if (orig_exp->repeat[i]) {
             for (len = 0; orig_exp->repeat[i][len]; ++len) {}
             ++len;
 
-            exp->repeat[i] = *mem;
-            *mem = (char *)*mem + LY_CTXP_MEM_SIZE(len * sizeof **exp->repeat);
-            memcpy(exp->repeat[i], orig_exp->repeat[i], len * sizeof **exp->repeat);
-        } else {
-            exp->repeat[i] = NULL;
+            ctxp_write(orig_exp->repeat[i], len * sizeof **exp->repeat, pc, (void **)&exp->repeat[i]);
         }
     }
 
@@ -823,107 +926,92 @@ ctxp_expr(const struct lyxp_expr *orig_exp, struct lyxp_expr *exp, void **mem)
 }
 
 static void
-ctxp_prefix(const struct lysc_prefix *orig_prefix, struct lysc_prefix *prefix, struct ly_ht *UNUSED(addr_ht),
-        struct ly_set *ptr_set, void **mem)
+ctxp_prefix(const struct lysc_prefix *orig_prefix, struct lysc_prefix *prefix, struct ly_ctxp_ctx *pc)
 {
-    int size;
-
     if (orig_prefix->prefix) {
-        size = strlen(orig_prefix->prefix) + 1;
-
-        prefix->prefix = *mem;
-        *mem = (char *)*mem + LY_CTXP_MEM_SIZE(size);
-        memcpy(prefix->prefix, orig_prefix->prefix, size);
+        ctxp_write(orig_prefix->prefix, strlen(orig_prefix->prefix) + 1, pc, (void **)&prefix->prefix);
     } else {
         prefix->prefix = NULL;
     }
 
-    prefix->mod = orig_prefix->mod;
-    ly_set_add(ptr_set, &prefix->mod, 1, NULL);
+    ly_ctxp_orig_ref_add(orig_prefix->mod, pc, (void **)&prefix->mod);
 }
 
 static void
-ctxp_must(const struct lysc_must *orig_must, struct lysc_must *must, struct ly_ht *addr_ht, struct ly_set *ptr_set,
-        void **mem)
+ctxp_must(const struct lysc_must *orig_must, struct lysc_must *must, struct ly_ctxp_ctx *pc)
 {
     LYA_COUNT_T u;
 
     if (orig_must->exts) {
         /* may be referenced in the parent */
-        ly_ctx_compiled_addr_ht_add(addr_ht, orig_must, must);
+        ly_ctxp_ref_ht_add(orig_must, must, pc->ref_ht);
     }
 
-    must->cond = *mem;
-    *mem = (char *)*mem + LY_CTXP_MEM_SIZE(sizeof *must->cond);
-    ctxp_expr(orig_must->cond, must->cond, mem);
+    ly_ctxp_alloc(sizeof *must->cond, pc, (void **)&must->cond);
+    ctxp_expr(orig_must->cond, must->cond, pc);
 
-    CTXP_SIZED_ARRAY(orig_must->prefixes, must->prefixes, mem);
+    CTXP_SIZED_ARRAY(orig_must->prefixes, must->prefixes, pc);
     LYA_FOR(orig_must->prefixes, u) {
-        ctxp_prefix(&orig_must->prefixes[u], &must->prefixes[u], addr_ht, ptr_set, mem);
+        ctxp_prefix(&orig_must->prefixes[u], &must->prefixes[u], pc);
     }
 
-    must->dsc = ly_ctx_compiled_addr_ht_get(addr_ht, orig_must->dsc, 0);
-    must->ref = ly_ctx_compiled_addr_ht_get(addr_ht, orig_must->ref, 0);
-    must->emsg = ly_ctx_compiled_addr_ht_get(addr_ht, orig_must->emsg, 0);
-    must->eapptag = ly_ctx_compiled_addr_ht_get(addr_ht, orig_must->eapptag, 0);
+    ly_ctxp_ref_ht_get(orig_must->dsc, 0, pc, (void **)&must->dsc);
+    ly_ctxp_ref_ht_get(orig_must->ref, 0, pc, (void **)&must->ref);
+    ly_ctxp_ref_ht_get(orig_must->emsg, 0, pc, (void **)&must->emsg);
+    ly_ctxp_ref_ht_get(orig_must->eapptag, 0, pc, (void **)&must->eapptag);
 
-    CTXP_SIZED_ARRAY(orig_must->exts, must->exts, mem);
+    CTXP_SIZED_ARRAY(orig_must->exts, must->exts, pc);
     LYA_FOR(orig_must->exts, u) {
-        ctxp_ext(&orig_must->exts[u], &must->exts[u], addr_ht, ptr_set, mem);
+        ctxp_ext(&orig_must->exts[u], &must->exts[u], pc);
     }
 }
 
 static void
-ctxp_when(const struct lysc_when *orig_when, struct lysc_when **when, struct ly_ht *addr_ht, struct ly_set *ptr_set,
-        void **mem)
+ctxp_when(const struct lysc_when *orig_when, struct lysc_when **when, struct ly_ctxp_ctx *pc)
 {
     LYA_COUNT_T u;
     struct lysc_when *w;
 
     /* may have already been printed */
-    w = ly_ctx_compiled_addr_ht_get(addr_ht, orig_when, 1);
-    if (w) {
-        *when = w;
+    ly_ctxp_ref_ht_get(orig_when, 1, pc, (void **)when);
+    if (*when) {
         return;
     }
 
-    w = *mem;
-    *mem = (char *)*mem + LY_CTXP_MEM_SIZE(sizeof *w);
+    ly_ctxp_alloc(sizeof *w, pc, (void **)when);
+    w = *when;
 
     if (orig_when->exts) {
         /* may be referenced in the parent */
-        ly_ctx_compiled_addr_ht_add(addr_ht, orig_when, w);
+        ly_ctxp_ref_ht_add(orig_when, w, pc->ref_ht);
     }
 
-    w->cond = *mem;
-    *mem = (char *)*mem + LY_CTXP_MEM_SIZE(sizeof *w->cond);
-    ctxp_expr(orig_when->cond, w->cond, mem);
+    ly_ctxp_alloc(sizeof *w->cond, pc, (void **)&w->cond);
+    ctxp_expr(orig_when->cond, w->cond, pc);
 
-    w->context = ly_ctx_compiled_addr_ht_get(addr_ht, orig_when->context, 0);
-    CTXP_SIZED_ARRAY(orig_when->prefixes, w->prefixes, mem);
+    ly_ctxp_ref_ht_get(orig_when->context, 0, pc, (void **)&w->context);
+    CTXP_SIZED_ARRAY(orig_when->prefixes, w->prefixes, pc);
     LYA_FOR(orig_when->prefixes, u) {
-        ctxp_prefix(&orig_when->prefixes[u], &w->prefixes[u], addr_ht, ptr_set, mem);
+        ctxp_prefix(&orig_when->prefixes[u], &w->prefixes[u], pc);
     }
 
-    w->dsc = ly_ctx_compiled_addr_ht_get(addr_ht, orig_when->dsc, 0);
-    w->ref = ly_ctx_compiled_addr_ht_get(addr_ht, orig_when->ref, 0);
+    ly_ctxp_ref_ht_get(orig_when->dsc, 0, pc, (void **)&w->dsc);
+    ly_ctxp_ref_ht_get(orig_when->ref, 0, pc, (void **)&w->ref);
 
-    CTXP_SIZED_ARRAY(orig_when->exts, w->exts, mem);
+    CTXP_SIZED_ARRAY(orig_when->exts, w->exts, pc);
     LYA_FOR(orig_when->exts, u) {
-        ctxp_ext(&orig_when->exts[u], &w->exts[u], addr_ht, ptr_set, mem);
+        ctxp_ext(&orig_when->exts[u], &w->exts[u], pc);
     }
 
     w->refcount = orig_when->refcount;
     w->flags = orig_when->flags;
 
     /* shared */
-    ly_ctx_compiled_addr_ht_add(addr_ht, orig_when, w);
-    *when = w;
+    ly_ctxp_ref_ht_add(orig_when, w, pc->ref_ht);
 }
 
 static void
-ctxp_children(const struct lysc_node *orig_child, struct lysc_node **child, struct ly_ht *addr_ht,
-        struct ly_set *ptr_set, void **mem)
+ctxp_children(const struct lysc_node *orig_child, struct lysc_node **child, struct ly_ctxp_ctx *pc)
 {
     struct lysc_node *ch;
     int node_size;
@@ -966,79 +1054,76 @@ ctxp_children(const struct lysc_node *orig_child, struct lysc_node **child, stru
             return;
         }
 
-        ch = *mem;
-        *mem = (char *)*mem + LY_CTXP_MEM_SIZE(node_size);
+        if (!*child) {
+            ly_ctxp_alloc(node_size, pc, (void **)child);
+            ch = *child;
+        } else {
+            ch = ly_ctxp_alloc(node_size, pc, NULL);
+        }
 
         /* referenced by pointers */
-        ly_ctx_compiled_addr_ht_add(addr_ht, orig_child, ch);
-        ctxp_node(orig_child, ch, addr_ht, ptr_set, mem);
-
-        if (!*child) {
-            *child = ch;
-        }
+        ly_ctxp_ref_ht_add(orig_child, ch, pc->ref_ht);
+        ctxp_node(orig_child, ch, pc);
     }
 }
 
 static void
-ctxp_range(const struct lysc_range *orig_range, struct lysc_range *range, struct ly_ht *addr_ht, struct ly_set *ptr_set,
-        void **mem)
+ctxp_range(const struct lysc_range *orig_range, struct lysc_range *range, struct ly_ctxp_ctx *pc)
 {
     LYA_COUNT_T u;
 
     if (orig_range->exts) {
         /* may be referenced in the parent */
-        ly_ctx_compiled_addr_ht_add(addr_ht, orig_range, range);
+        ly_ctxp_ref_ht_add(orig_range, range, pc->ref_ht);
     }
 
-    CTXP_SIZED_ARRAY(orig_range->parts, range->parts, mem);
+    CTXP_SIZED_ARRAY(orig_range->parts, range->parts, pc);
     LYA_FOR(orig_range->parts, u) {
         range->parts[u].min_64 = orig_range->parts[u].min_64;
         range->parts[u].max_64 = orig_range->parts[u].max_64;
     }
 
-    range->dsc = ly_ctx_compiled_addr_ht_get(addr_ht, orig_range->dsc, 0);
-    range->ref = ly_ctx_compiled_addr_ht_get(addr_ht, orig_range->ref, 0);
-    range->emsg = ly_ctx_compiled_addr_ht_get(addr_ht, orig_range->emsg, 0);
-    range->eapptag = ly_ctx_compiled_addr_ht_get(addr_ht, orig_range->eapptag, 0);
+    ly_ctxp_ref_ht_get(orig_range->dsc, 0, pc, (void **)&range->dsc);
+    ly_ctxp_ref_ht_get(orig_range->ref, 0, pc, (void **)&range->ref);
+    ly_ctxp_ref_ht_get(orig_range->emsg, 0, pc, (void **)&range->emsg);
+    ly_ctxp_ref_ht_get(orig_range->eapptag, 0, pc, (void **)&range->eapptag);
 
-    CTXP_SIZED_ARRAY(orig_range->exts, range->exts, mem);
+    CTXP_SIZED_ARRAY(orig_range->exts, range->exts, pc);
     LYA_FOR(orig_range->exts, u) {
-        ctxp_ext(&orig_range->exts[u], &range->exts[u], addr_ht, ptr_set, mem);
+        ctxp_ext(&orig_range->exts[u], &range->exts[u], pc);
     }
 }
 
 static void
-ctxp_pattern(const struct lysc_pattern *orig_pattern, struct lysc_pattern **pattern, struct ly_ht *addr_ht,
-        struct ly_set *ptr_set, void **mem)
+ctxp_pattern(const struct lysc_pattern *orig_pattern, struct lysc_pattern **pattern, struct ly_ctxp_ctx *pc)
 {
     LYA_COUNT_T u;
     struct lysc_pattern *p;
 
     /* may have already been printed */
-    p = ly_ctx_compiled_addr_ht_get(addr_ht, orig_pattern, 1);
-    if (p) {
-        *pattern = p;
+    ly_ctxp_ref_ht_get(orig_pattern, 1, pc, (void **)pattern);
+    if (*pattern) {
         return;
     }
 
-    p = *mem;
-    *mem = (char *)*mem + LY_CTXP_MEM_SIZE(sizeof *p);
+    ly_ctxp_alloc(sizeof *p, pc, (void **)pattern);
+    p = *pattern;
 
     if (orig_pattern->exts) {
         /* may be referenced in the parent */
-        ly_ctx_compiled_addr_ht_add(addr_ht, orig_pattern, p);
+        ly_ctxp_ref_ht_add(orig_pattern, p, pc->ref_ht);
     }
 
-    p->expr = ly_ctx_compiled_addr_ht_get(addr_ht, orig_pattern->expr, 0);
+    ly_ctxp_ref_ht_get(orig_pattern->expr, 0, pc, (void **)&p->expr);
 
-    p->dsc = ly_ctx_compiled_addr_ht_get(addr_ht, orig_pattern->dsc, 0);
-    p->ref = ly_ctx_compiled_addr_ht_get(addr_ht, orig_pattern->ref, 0);
-    p->emsg = ly_ctx_compiled_addr_ht_get(addr_ht, orig_pattern->emsg, 0);
-    p->eapptag = ly_ctx_compiled_addr_ht_get(addr_ht, orig_pattern->eapptag, 0);
+    ly_ctxp_ref_ht_get(orig_pattern->dsc, 0, pc, (void **)&p->dsc);
+    ly_ctxp_ref_ht_get(orig_pattern->ref, 0, pc, (void **)&p->ref);
+    ly_ctxp_ref_ht_get(orig_pattern->emsg, 0, pc, (void **)&p->emsg);
+    ly_ctxp_ref_ht_get(orig_pattern->eapptag, 0, pc, (void **)&p->eapptag);
 
-    CTXP_SIZED_ARRAY(orig_pattern->exts, p->exts, mem);
+    CTXP_SIZED_ARRAY(orig_pattern->exts, p->exts, pc);
     LYA_FOR(orig_pattern->exts, u) {
-        ctxp_ext(&orig_pattern->exts[u], &p->exts[u], addr_ht, ptr_set, mem);
+        ctxp_ext(&orig_pattern->exts[u], &p->exts[u], pc);
     }
 
     p->inverted = orig_pattern->inverted;
@@ -1046,28 +1131,26 @@ ctxp_pattern(const struct lysc_pattern *orig_pattern, struct lysc_pattern **patt
     p->refcount = orig_pattern->refcount;
 
     /* shared */
-    ly_ctx_compiled_addr_ht_add(addr_ht, orig_pattern, p);
-    *pattern = p;
+    ly_ctxp_ref_ht_add(orig_pattern, p, pc->ref_ht);
 }
 
 static void
-ctxp_enum(const struct lysc_type_bitenum_item *orig_enum, struct lysc_type_bitenum_item *en, struct ly_ht *addr_ht,
-        struct ly_set *ptr_set, void **mem)
+ctxp_enum(const struct lysc_type_bitenum_item *orig_enum, struct lysc_type_bitenum_item *en, struct ly_ctxp_ctx *pc)
 {
     LYA_COUNT_T u;
 
     if (orig_enum->exts) {
         /* may be referenced in the parent */
-        ly_ctx_compiled_addr_ht_add(addr_ht, orig_enum, en);
+        ly_ctxp_ref_ht_add(orig_enum, en, pc->ref_ht);
     }
 
-    en->name = ly_ctx_compiled_addr_ht_get(addr_ht, orig_enum->name, 0);
-    en->dsc = ly_ctx_compiled_addr_ht_get(addr_ht, orig_enum->dsc, 0);
-    en->ref = ly_ctx_compiled_addr_ht_get(addr_ht, orig_enum->ref, 0);
+    ly_ctxp_ref_ht_get(orig_enum->name, 0, pc, (void **)&en->name);
+    ly_ctxp_ref_ht_get(orig_enum->dsc, 0, pc, (void **)&en->dsc);
+    ly_ctxp_ref_ht_get(orig_enum->ref, 0, pc, (void **)&en->ref);
 
-    CTXP_SIZED_ARRAY(orig_enum->exts, en->exts, mem);
+    CTXP_SIZED_ARRAY(orig_enum->exts, en->exts, pc);
     LYA_FOR(orig_enum->exts, u) {
-        ctxp_ext(&orig_enum->exts[u], &en->exts[u], addr_ht, ptr_set, mem);
+        ctxp_ext(&orig_enum->exts[u], &en->exts[u], pc);
     }
 
     en->value = orig_enum->value;
@@ -1075,8 +1158,7 @@ ctxp_enum(const struct lysc_type_bitenum_item *orig_enum, struct lysc_type_biten
 }
 
 static void
-ctxp_type(const struct lysc_type *orig_type, struct lysc_type **type, struct ly_ht *addr_ht, struct ly_set *ptr_set,
-        void **mem)
+ctxp_type(const struct lysc_type *orig_type, struct lysc_type **type, struct ly_ctxp_ctx *pc)
 {
     struct lysc_type *t;
     const struct lysc_type_num *orig_type_num;
@@ -1100,20 +1182,18 @@ ctxp_type(const struct lysc_type *orig_type, struct lysc_type **type, struct ly_
     LYA_COUNT_T u;
 
     /* may have already been printed */
-    t = ly_ctx_compiled_addr_ht_get(addr_ht, orig_type, 1);
-    if (t) {
-        *type = t;
+    ly_ctxp_ref_ht_get(orig_type, 1, pc, (void **)type);
+    if (*type) {
         return;
     }
 
     switch (orig_type->basetype) {
     case LY_TYPE_BINARY:
         orig_type_bin = (const struct lysc_type_bin *)orig_type;
-        t = *mem;
-        *mem = (char *)*mem + LY_CTXP_MEM_SIZE(sizeof *orig_type_bin);
-        t_bin = (struct lysc_type_bin *)t;
+        ly_ctxp_alloc(sizeof *orig_type_bin, pc, (void **)type);
+        t_bin = (void *)*type;
 
-        CTXP_OPTIONAL_STRUCT(ctxp_range, orig_type_bin->length, t_bin->length, addr_ht, ptr_set, mem);
+        CTXP_OPTIONAL_STRUCT(ctxp_range, orig_type_bin->length, t_bin->length, pc);
         break;
     case LY_TYPE_UINT8:
     case LY_TYPE_UINT16:
@@ -1124,99 +1204,88 @@ ctxp_type(const struct lysc_type *orig_type, struct lysc_type **type, struct ly_
     case LY_TYPE_INT32:
     case LY_TYPE_INT64:
         orig_type_num = (const struct lysc_type_num *)orig_type;
-        t = *mem;
-        *mem = (char *)*mem + LY_CTXP_MEM_SIZE(sizeof *orig_type_num);
-        t_num = (struct lysc_type_num *)t;
+        ly_ctxp_alloc(sizeof *orig_type_num, pc, (void **)type);
+        t_num = (void *)*type;
 
-        CTXP_OPTIONAL_STRUCT(ctxp_range, orig_type_num->range, t_num->range, addr_ht, ptr_set, mem);
+        CTXP_OPTIONAL_STRUCT(ctxp_range, orig_type_num->range, t_num->range, pc);
         break;
     case LY_TYPE_STRING:
         orig_type_str = (const struct lysc_type_str *)orig_type;
-        t = *mem;
-        *mem = (char *)*mem + LY_CTXP_MEM_SIZE(sizeof *orig_type_str);
-        t_str = (struct lysc_type_str *)t;
+        ly_ctxp_alloc(sizeof *orig_type_str, pc, (void **)type);
+        t_str = (void *)*type;
 
-        CTXP_OPTIONAL_STRUCT(ctxp_range, orig_type_str->length, t_str->length, addr_ht, ptr_set, mem);
-        CTXP_SIZED_ARRAY(orig_type_str->patterns, t_str->patterns, mem);
+        CTXP_OPTIONAL_STRUCT(ctxp_range, orig_type_str->length, t_str->length, pc);
+        CTXP_SIZED_ARRAY(orig_type_str->patterns, t_str->patterns, pc);
         LYA_FOR(orig_type_str->patterns, u) {
-            ctxp_pattern(orig_type_str->patterns[u], &t_str->patterns[u], addr_ht, ptr_set, mem);
+            ctxp_pattern(orig_type_str->patterns[u], &t_str->patterns[u], pc);
         }
         break;
     case LY_TYPE_BITS:
     case LY_TYPE_ENUM:
         orig_type_enum_bits = (const struct lysc_type_enum *)orig_type;
-        t = *mem;
-        *mem = (char *)*mem + LY_CTXP_MEM_SIZE(sizeof *orig_type_enum_bits);
-        t_enum_bits = (struct lysc_type_enum *)t;
+        ly_ctxp_alloc(sizeof *orig_type_enum_bits, pc, (void **)type);
+        t_enum_bits = (void *)*type;
 
-        CTXP_SIZED_ARRAY(orig_type_enum_bits->enums, t_enum_bits->enums, mem);
+        CTXP_SIZED_ARRAY(orig_type_enum_bits->enums, t_enum_bits->enums, pc);
         LYA_FOR(orig_type_enum_bits->enums, u) {
-            ctxp_enum(&orig_type_enum_bits->enums[u], &t_enum_bits->enums[u], addr_ht, ptr_set, mem);
+            ctxp_enum(&orig_type_enum_bits->enums[u], &t_enum_bits->enums[u], pc);
         }
         break;
     case LY_TYPE_BOOL:
     case LY_TYPE_EMPTY:
         /* no additional members */
-        t = *mem;
-        *mem = (char *)*mem + LY_CTXP_MEM_SIZE(sizeof *orig_type);
+        ly_ctxp_alloc(sizeof *orig_type, pc, (void **)type);
         break;
     case LY_TYPE_DEC64:
         orig_type_dec = (const struct lysc_type_dec *)orig_type;
-        t = *mem;
-        *mem = (char *)*mem + LY_CTXP_MEM_SIZE(sizeof *orig_type_dec);
-        t_dec = (struct lysc_type_dec *)t;
+        ly_ctxp_alloc(sizeof *orig_type_dec, pc, (void **)type);
+        t_dec = (void *)*type;
 
         t_dec->fraction_digits = orig_type_dec->fraction_digits;
-        CTXP_OPTIONAL_STRUCT(ctxp_range, orig_type_dec->range, t_dec->range, addr_ht, ptr_set, mem);
+        CTXP_OPTIONAL_STRUCT(ctxp_range, orig_type_dec->range, t_dec->range, pc);
         break;
     case LY_TYPE_IDENT:
         orig_type_identref = (const struct lysc_type_identityref *)orig_type;
-        t = *mem;
-        *mem = (char *)*mem + LY_CTXP_MEM_SIZE(sizeof *orig_type_identref);
-        t_identref = (struct lysc_type_identityref *)t;
+        ly_ctxp_alloc(sizeof *orig_type_identref, pc, (void **)type);
+        t_identref = (void *)*type;
 
-        CTXP_SIZED_ARRAY(orig_type_identref->bases, t_identref->bases, mem);
+        CTXP_SIZED_ARRAY(orig_type_identref->bases, t_identref->bases, pc);
         LYA_FOR(orig_type_identref->bases, u) {
             /* reference */
-            t_identref->bases[u] = orig_type_identref->bases[u];
-            ly_set_add(ptr_set, &t_identref->bases[u], 1, NULL);
+            ly_ctxp_orig_ref_add(orig_type_identref->bases[u], pc, (void **)&t_identref->bases[u]);
         }
         break;
     case LY_TYPE_INST:
         orig_type_instid = (const struct lysc_type_instanceid *)orig_type;
-        t = *mem;
-        *mem = (char *)*mem + LY_CTXP_MEM_SIZE(sizeof *orig_type_instid);
-        t_instid = (struct lysc_type_instanceid *)t;
+        ly_ctxp_alloc(sizeof *orig_type_instid, pc, (void **)type);
+        t_instid = (void *)*type;
 
         t_instid->require_instance = orig_type_instid->require_instance;
         break;
     case LY_TYPE_LEAFREF:
         orig_type_lref = (const struct lysc_type_leafref *)orig_type;
-        t = *mem;
-        *mem = (char *)*mem + LY_CTXP_MEM_SIZE(sizeof *orig_type_lref);
-        t_lref = (struct lysc_type_leafref *)t;
+        ly_ctxp_alloc(sizeof *orig_type_lref, pc, (void **)type);
+        t_lref = (void *)*type;
 
-        t_lref->path = *mem;
-        *mem = (char *)*mem + LY_CTXP_MEM_SIZE(sizeof *t_lref->path);
-        ctxp_expr(orig_type_lref->path, t_lref->path, mem);
+        ly_ctxp_alloc(sizeof *t_lref->path, pc, (void **)&t_lref->path);
+        ctxp_expr(orig_type_lref->path, t_lref->path, pc);
 
-        CTXP_SIZED_ARRAY(orig_type_lref->prefixes, t_lref->prefixes, mem);
+        CTXP_SIZED_ARRAY(orig_type_lref->prefixes, t_lref->prefixes, pc);
         LYA_FOR(orig_type_lref->prefixes, u) {
-            ctxp_prefix(&orig_type_lref->prefixes[u], &t_lref->prefixes[u], addr_ht, ptr_set, mem);
+            ctxp_prefix(&orig_type_lref->prefixes[u], &t_lref->prefixes[u], pc);
         }
 
-        ctxp_type(orig_type_lref->realtype, &t_lref->realtype, addr_ht, ptr_set, mem);
+        ctxp_type(orig_type_lref->realtype, &t_lref->realtype, pc);
         t_lref->require_instance = orig_type_lref->require_instance;
         break;
     case LY_TYPE_UNION:
         orig_type_union = (const struct lysc_type_union *)orig_type;
-        t = *mem;
-        *mem = (char *)*mem + LY_CTXP_MEM_SIZE(sizeof *orig_type_union);
-        t_union = (struct lysc_type_union *)t;
+        ly_ctxp_alloc(sizeof *orig_type_union, pc, (void **)type);
+        t_union = (void *)*type;
 
-        CTXP_SIZED_ARRAY(orig_type_union->types, t_union->types, mem);
+        CTXP_SIZED_ARRAY(orig_type_union->types, t_union->types, pc);
         LYA_FOR(orig_type_union->types, u) {
-            ctxp_type(orig_type_union->types[u], &t_union->types[u], addr_ht, ptr_set, mem);
+            ctxp_type(orig_type_union->types[u], &t_union->types[u], pc);
         }
         break;
     case LY_TYPE_UNKNOWN:
@@ -1225,11 +1294,12 @@ ctxp_type(const struct lysc_type *orig_type, struct lysc_type **type, struct ly_
     }
 
     /* common members */
-    t->name = ly_ctx_compiled_addr_ht_get(addr_ht, orig_type->name, 0);
+    t = *type;
+    ly_ctxp_ref_ht_get(orig_type->name, 0, pc, (void **)&t->name);
 
-    CTXP_SIZED_ARRAY(orig_type->exts, t->exts, mem);
+    CTXP_SIZED_ARRAY(orig_type->exts, t->exts, pc);
     LYA_FOR(orig_type->exts, u) {
-        ctxp_ext(&orig_type->exts[u], &t->exts[u], addr_ht, ptr_set, mem);
+        ctxp_ext(&orig_type->exts[u], &t->exts[u], pc);
     }
 
     /* static structures in the shared library */
@@ -1239,27 +1309,24 @@ ctxp_type(const struct lysc_type *orig_type, struct lysc_type **type, struct ly_
     t->refcount = orig_type->refcount;
 
     /* shared */
-    ly_ctx_compiled_addr_ht_add(addr_ht, orig_type, t);
-    *type = t;
+    ly_ctxp_ref_ht_add(orig_type, t, pc->ref_ht);
 }
 
 static void
-ctxp_dflt(const struct lysc_value *orig_dflt, struct lysc_value *dflt, struct ly_ht *addr_ht, struct ly_set *ptr_set,
-        void **mem)
+ctxp_dflt(const struct lysc_value *orig_dflt, struct lysc_value *dflt, struct ly_ctxp_ctx *pc)
 {
     LYA_COUNT_T u;
 
-    dflt->str = ly_ctx_compiled_addr_ht_get(addr_ht, orig_dflt->str, 0);
+    ly_ctxp_ref_ht_get(orig_dflt->str, 0, pc, (void **)&dflt->str);
 
-    CTXP_SIZED_ARRAY(orig_dflt->prefixes, dflt->prefixes, mem);
+    CTXP_SIZED_ARRAY(orig_dflt->prefixes, dflt->prefixes, pc);
     LYA_FOR(orig_dflt->prefixes, u) {
-        ctxp_prefix(&orig_dflt->prefixes[u], &dflt->prefixes[u], addr_ht, ptr_set, mem);
+        ctxp_prefix(&orig_dflt->prefixes[u], &dflt->prefixes[u], pc);
     }
 }
 
 static void
-ctxp_node(const struct lysc_node *orig_node, struct lysc_node *node, struct ly_ht *addr_ht, struct ly_set *ptr_set,
-        void **mem)
+ctxp_node(const struct lysc_node *orig_node, struct lysc_node *node, struct ly_ctxp_ctx *pc)
 {
     const struct lysc_node_container *orig_cont;
     struct lysc_node_container *cont;
@@ -1289,22 +1356,20 @@ ctxp_node(const struct lysc_node *orig_node, struct lysc_node *node, struct ly_h
     memcpy(node->hash, orig_node->hash, sizeof node->hash);
 
     /* pointers, references */
-    node->module = ly_ctx_compiled_addr_ht_get(addr_ht, orig_node->module, 0);
-    node->parent = ly_ctx_compiled_addr_ht_get(addr_ht, orig_node->parent, 0);
-    node->next = orig_node->next;
-    ly_set_add(ptr_set, &node->next, 1, NULL);
-    node->prev = orig_node->prev;
-    ly_set_add(ptr_set, &node->prev, 1, NULL);
+    ly_ctxp_ref_ht_get(orig_node->module, 0, pc, (void **)&node->module);
+    ly_ctxp_ref_ht_get(orig_node->parent, 0, pc, (void **)&node->parent);
+    ly_ctxp_orig_ref_add(orig_node->next, pc, (void **)&node->next);
+    ly_ctxp_orig_ref_add(orig_node->prev, pc, (void **)&node->prev);
 
     /* strings */
-    node->name = ly_ctx_compiled_addr_ht_get(addr_ht, orig_node->name, 0);
-    node->dsc = ly_ctx_compiled_addr_ht_get(addr_ht, orig_node->dsc, 0);
-    node->ref = ly_ctx_compiled_addr_ht_get(addr_ht, orig_node->ref, 0);
+    ly_ctxp_ref_ht_get(orig_node->name, 0, pc, (void **)&node->name);
+    ly_ctxp_ref_ht_get(orig_node->dsc, 0, pc, (void **)&node->dsc);
+    ly_ctxp_ref_ht_get(orig_node->ref, 0, pc, (void **)&node->ref);
 
     /* exts */
-    CTXP_SIZED_ARRAY(orig_node->exts, node->exts, mem);
+    CTXP_SIZED_ARRAY(orig_node->exts, node->exts, pc);
     LYA_FOR(orig_node->exts, u) {
-        ctxp_ext(&orig_node->exts[u], &node->exts[u], addr_ht, ptr_set, mem);
+        ctxp_ext(&orig_node->exts[u], &node->exts[u], pc);
     }
 
     /* priv */
@@ -1316,95 +1381,92 @@ ctxp_node(const struct lysc_node *orig_node, struct lysc_node *node, struct ly_h
         cont = (struct lysc_node_container *)node;
 
         /* children */
-        ctxp_children(orig_cont->child, &cont->child, addr_ht, ptr_set, mem);
+        ctxp_children(orig_cont->child, &cont->child, pc);
 
         /* musts */
-        CTXP_SIZED_ARRAY(orig_cont->musts, cont->musts, mem);
+        CTXP_SIZED_ARRAY(orig_cont->musts, cont->musts, pc);
         LYA_FOR(orig_cont->musts, u) {
-            ctxp_must(&orig_cont->musts[u], &cont->musts[u], addr_ht, ptr_set, mem);
+            ctxp_must(&orig_cont->musts[u], &cont->musts[u], pc);
         }
 
         /* when */
-        CTXP_SIZED_ARRAY(orig_cont->when, cont->when, mem);
+        CTXP_SIZED_ARRAY(orig_cont->when, cont->when, pc);
         LYA_FOR(orig_cont->when, u) {
-            ctxp_when(orig_cont->when[u], &cont->when[u], addr_ht, ptr_set, mem);
+            ctxp_when(orig_cont->when[u], &cont->when[u], pc);
         }
 
         /* actions, notifs */
-        ctxp_children((const struct lysc_node *)orig_cont->actions, (struct lysc_node **)&cont->actions, addr_ht,
-                ptr_set, mem);
-        ctxp_children((const struct lysc_node *)orig_cont->notifs, (struct lysc_node **)&cont->notifs, addr_ht, ptr_set,
-                mem);
+        ctxp_children((const struct lysc_node *)orig_cont->actions, (struct lysc_node **)&cont->actions, pc);
+        ctxp_children((const struct lysc_node *)orig_cont->notifs, (struct lysc_node **)&cont->notifs, pc);
         break;
     case LYS_CHOICE:
         orig_choic = (const struct lysc_node_choice *)orig_node;
         choic = (struct lysc_node_choice *)node;
 
         /* cases */
-        ctxp_children((const struct lysc_node *)orig_choic->cases, (struct lysc_node **)&choic->cases, addr_ht, ptr_set,
-                mem);
+        ctxp_children((const struct lysc_node *)orig_choic->cases, (struct lysc_node **)&choic->cases, pc);
 
         /* when */
-        CTXP_SIZED_ARRAY(orig_choic->when, choic->when, mem);
+        CTXP_SIZED_ARRAY(orig_choic->when, choic->when, pc);
         LYA_FOR(orig_choic->when, u) {
-            ctxp_when(orig_choic->when[u], &choic->when[u], addr_ht, ptr_set, mem);
+            ctxp_when(orig_choic->when[u], &choic->when[u], pc);
         }
 
         /* dflt */
         choic->dflt = orig_choic->dflt;
-        ly_set_add(ptr_set, &choic->dflt, 1, NULL);
+        ly_set_add(pc->ref_set, &choic->dflt, 1, NULL);
         break;
     case LYS_LEAF:
         orig_leaf = (const struct lysc_node_leaf *)orig_node;
         leaf = (struct lysc_node_leaf *)node;
 
         /* musts */
-        CTXP_SIZED_ARRAY(orig_leaf->musts, leaf->musts, mem);
+        CTXP_SIZED_ARRAY(orig_leaf->musts, leaf->musts, pc);
         LYA_FOR(orig_leaf->musts, u) {
-            ctxp_must(&orig_leaf->musts[u], &leaf->musts[u], addr_ht, ptr_set, mem);
+            ctxp_must(&orig_leaf->musts[u], &leaf->musts[u], pc);
         }
 
         /* when */
-        CTXP_SIZED_ARRAY(orig_leaf->when, leaf->when, mem);
+        CTXP_SIZED_ARRAY(orig_leaf->when, leaf->when, pc);
         LYA_FOR(orig_leaf->when, u) {
-            ctxp_when(orig_leaf->when[u], &leaf->when[u], addr_ht, ptr_set, mem);
+            ctxp_when(orig_leaf->when[u], &leaf->when[u], pc);
         }
 
         /* type */
-        ctxp_type(orig_leaf->type, &leaf->type, addr_ht, ptr_set, mem);
+        ctxp_type(orig_leaf->type, &leaf->type, pc);
 
         /* units */
-        leaf->units = ly_ctx_compiled_addr_ht_get(addr_ht, orig_leaf->units, 0);
+        ly_ctxp_ref_ht_get(orig_leaf->units, 0, pc, (void **)&leaf->units);
 
         /* dflt */
-        ctxp_dflt(&orig_leaf->dflt, &leaf->dflt, addr_ht, ptr_set, mem);
+        ctxp_dflt(&orig_leaf->dflt, &leaf->dflt, pc);
         break;
     case LYS_LEAFLIST:
         orig_llist = (const struct lysc_node_leaflist *)orig_node;
         llist = (struct lysc_node_leaflist *)node;
 
         /* musts */
-        CTXP_SIZED_ARRAY(orig_llist->musts, llist->musts, mem);
+        CTXP_SIZED_ARRAY(orig_llist->musts, llist->musts, pc);
         LYA_FOR(orig_llist->musts, u) {
-            ctxp_must(&orig_llist->musts[u], &llist->musts[u], addr_ht, ptr_set, mem);
+            ctxp_must(&orig_llist->musts[u], &llist->musts[u], pc);
         }
 
         /* when */
-        CTXP_SIZED_ARRAY(orig_llist->when, llist->when, mem);
+        CTXP_SIZED_ARRAY(orig_llist->when, llist->when, pc);
         LYA_FOR(orig_llist->when, u) {
-            ctxp_when(orig_llist->when[u], &llist->when[u], addr_ht, ptr_set, mem);
+            ctxp_when(orig_llist->when[u], &llist->when[u], pc);
         }
 
         /* type */
-        ctxp_type(orig_llist->type, &llist->type, addr_ht, ptr_set, mem);
+        ctxp_type(orig_llist->type, &llist->type, pc);
 
         /* units */
-        llist->units = ly_ctx_compiled_addr_ht_get(addr_ht, orig_llist->units, 0);
+        ly_ctxp_ref_ht_get(orig_llist->units, 0, pc, (void **)&llist->units);
 
         /* dflts */
-        CTXP_SIZED_ARRAY(orig_llist->dflts, llist->dflts, mem);
+        CTXP_SIZED_ARRAY(orig_llist->dflts, llist->dflts, pc);
         LYA_FOR(orig_llist->dflts, u) {
-            ctxp_dflt(&orig_llist->dflts[u], &llist->dflts[u], addr_ht, ptr_set, mem);
+            ctxp_dflt(&orig_llist->dflts[u], &llist->dflts[u], pc);
         }
 
         /* min, max */
@@ -1416,32 +1478,30 @@ ctxp_node(const struct lysc_node *orig_node, struct lysc_node *node, struct ly_h
         list = (struct lysc_node_list *)node;
 
         /* children */
-        ctxp_children(orig_list->child, &list->child, addr_ht, ptr_set, mem);
+        ctxp_children(orig_list->child, &list->child, pc);
 
         /* musts */
-        CTXP_SIZED_ARRAY(orig_list->musts, list->musts, mem);
+        CTXP_SIZED_ARRAY(orig_list->musts, list->musts, pc);
         LYA_FOR(orig_list->musts, u) {
-            ctxp_must(&orig_list->musts[u], &list->musts[u], addr_ht, ptr_set, mem);
+            ctxp_must(&orig_list->musts[u], &list->musts[u], pc);
         }
 
         /* when */
-        CTXP_SIZED_ARRAY(orig_list->when, list->when, mem);
+        CTXP_SIZED_ARRAY(orig_list->when, list->when, pc);
         LYA_FOR(orig_list->when, u) {
-            ctxp_when(orig_list->when[u], &list->when[u], addr_ht, ptr_set, mem);
+            ctxp_when(orig_list->when[u], &list->when[u], pc);
         }
 
         /* actions, notifs */
-        ctxp_children((const struct lysc_node *)orig_list->actions, (struct lysc_node **)&list->actions, addr_ht,
-                ptr_set, mem);
-        ctxp_children((const struct lysc_node *)orig_list->notifs, (struct lysc_node **)&list->notifs, addr_ht, ptr_set,
-                mem);
+        ctxp_children((const struct lysc_node *)orig_list->actions, (struct lysc_node **)&list->actions, pc);
+        ctxp_children((const struct lysc_node *)orig_list->notifs, (struct lysc_node **)&list->notifs, pc);
 
         /* uniques */
-        CTXP_SIZED_ARRAY(orig_list->uniques, list->uniques, mem);
+        CTXP_SIZED_ARRAY(orig_list->uniques, list->uniques, pc);
         LYA_FOR(orig_list->uniques, u) {
-            CTXP_SIZED_ARRAY(orig_list->uniques[u], list->uniques[u], mem);
+            CTXP_SIZED_ARRAY(orig_list->uniques[u], list->uniques[u], pc);
             LYA_FOR(orig_list->uniques[u], v) {
-                list->uniques[u][v] = ly_ctx_compiled_addr_ht_get(addr_ht, orig_list->uniques[u][v], 0);
+                ly_ctxp_ref_ht_get(orig_list->uniques[u][v], 0, pc, (void **)&list->uniques[u][v]);
             }
         }
 
@@ -1455,15 +1515,15 @@ ctxp_node(const struct lysc_node *orig_node, struct lysc_node *node, struct ly_h
         any = (struct lysc_node_anydata *)node;
 
         /* musts */
-        CTXP_SIZED_ARRAY(orig_any->musts, any->musts, mem);
+        CTXP_SIZED_ARRAY(orig_any->musts, any->musts, pc);
         LYA_FOR(orig_any->musts, u) {
-            ctxp_must(&orig_any->musts[u], &any->musts[u], addr_ht, ptr_set, mem);
+            ctxp_must(&orig_any->musts[u], &any->musts[u], pc);
         }
 
         /* when */
-        CTXP_SIZED_ARRAY(orig_any->when, any->when, mem);
+        CTXP_SIZED_ARRAY(orig_any->when, any->when, pc);
         LYA_FOR(orig_any->when, u) {
-            ctxp_when(orig_any->when[u], &any->when[u], addr_ht, ptr_set, mem);
+            ctxp_when(orig_any->when[u], &any->when[u], pc);
         }
         break;
     case LYS_CASE:
@@ -1471,12 +1531,12 @@ ctxp_node(const struct lysc_node *orig_node, struct lysc_node *node, struct ly_h
         cas = (struct lysc_node_case *)node;
 
         /* children */
-        ctxp_children(orig_cas->child, &cas->child, addr_ht, ptr_set, mem);
+        ctxp_children(orig_cas->child, &cas->child, pc);
 
         /* when */
-        CTXP_SIZED_ARRAY(orig_cas->when, cas->when, mem);
+        CTXP_SIZED_ARRAY(orig_cas->when, cas->when, pc);
         LYA_FOR(orig_cas->when, u) {
-            ctxp_when(orig_cas->when[u], &cas->when[u], addr_ht, ptr_set, mem);
+            ctxp_when(orig_cas->when[u], &cas->when[u], pc);
         }
         break;
     case LYS_RPC:
@@ -1485,39 +1545,39 @@ ctxp_node(const struct lysc_node *orig_node, struct lysc_node *node, struct ly_h
         act = (struct lysc_node_action *)node;
 
         /* when */
-        CTXP_SIZED_ARRAY(orig_act->when, act->when, mem);
+        CTXP_SIZED_ARRAY(orig_act->when, act->when, pc);
         LYA_FOR(orig_act->when, u) {
-            ctxp_when(orig_act->when[u], &act->when[u], addr_ht, ptr_set, mem);
+            ctxp_when(orig_act->when[u], &act->when[u], pc);
         }
 
         /* input */
-        ly_ctx_compiled_addr_ht_add(addr_ht, &orig_act->input, &act->input);
+        ly_ctxp_ref_ht_add(&orig_act->input, &act->input, pc->ref_ht);
 
         /* the input itself, just to fill the common members */
-        ctxp_node(&orig_act->input.node, &act->input.node, addr_ht, ptr_set, mem);
+        ctxp_node(&orig_act->input.node, &act->input.node, pc);
 
         /* input children */
-        ctxp_children(orig_act->input.child, &act->input.child, addr_ht, ptr_set, mem);
+        ctxp_children(orig_act->input.child, &act->input.child, pc);
 
         /* input musts */
-        CTXP_SIZED_ARRAY(orig_act->input.musts, act->input.musts, mem);
+        CTXP_SIZED_ARRAY(orig_act->input.musts, act->input.musts, pc);
         LYA_FOR(orig_act->input.musts, u) {
-            ctxp_must(&orig_act->input.musts[u], &act->input.musts[u], addr_ht, ptr_set, mem);
+            ctxp_must(&orig_act->input.musts[u], &act->input.musts[u], pc);
         }
 
         /* output */
-        ly_ctx_compiled_addr_ht_add(addr_ht, &orig_act->output, &act->output);
+        ly_ctxp_ref_ht_add(&orig_act->output, &act->output, pc->ref_ht);
 
         /* the output itself, just to fill the common members */
-        ctxp_node(&orig_act->output.node, &act->output.node, addr_ht, ptr_set, mem);
+        ctxp_node(&orig_act->output.node, &act->output.node, pc);
 
         /* output children */
-        ctxp_children(orig_act->output.child, &act->output.child, addr_ht, ptr_set, mem);
+        ctxp_children(orig_act->output.child, &act->output.child, pc);
 
         /* output musts */
-        CTXP_SIZED_ARRAY(orig_act->output.musts, act->output.musts, mem);
+        CTXP_SIZED_ARRAY(orig_act->output.musts, act->output.musts, pc);
         LYA_FOR(orig_act->output.musts, u) {
-            ctxp_must(&orig_act->output.musts[u], &act->output.musts[u], addr_ht, ptr_set, mem);
+            ctxp_must(&orig_act->output.musts[u], &act->output.musts[u], pc);
         }
         break;
     case LYS_NOTIF:
@@ -1525,18 +1585,18 @@ ctxp_node(const struct lysc_node *orig_node, struct lysc_node *node, struct ly_h
         notif = (struct lysc_node_notif *)node;
 
         /* children */
-        ctxp_children(orig_notif->child, &notif->child, addr_ht, ptr_set, mem);
+        ctxp_children(orig_notif->child, &notif->child, pc);
 
         /* musts */
-        CTXP_SIZED_ARRAY(orig_notif->musts, notif->musts, mem);
+        CTXP_SIZED_ARRAY(orig_notif->musts, notif->musts, pc);
         LYA_FOR(orig_notif->musts, u) {
-            ctxp_must(&orig_notif->musts[u], &notif->musts[u], addr_ht, ptr_set, mem);
+            ctxp_must(&orig_notif->musts[u], &notif->musts[u], pc);
         }
 
         /* when */
-        CTXP_SIZED_ARRAY(orig_notif->when, notif->when, mem);
+        CTXP_SIZED_ARRAY(orig_notif->when, notif->when, pc);
         LYA_FOR(orig_notif->when, u) {
-            ctxp_when(orig_notif->when[u], &notif->when[u], addr_ht, ptr_set, mem);
+            ctxp_when(orig_notif->when[u], &notif->when[u], pc);
         }
         break;
     case LYS_INPUT:
@@ -1550,153 +1610,156 @@ ctxp_node(const struct lysc_node *orig_node, struct lysc_node *node, struct ly_h
 }
 
 static void
-ctxp_compiled(const struct lysc_module *orig_compiled, struct lysc_module *compiled, struct ly_ht *addr_ht,
-        struct ly_set *ptr_set, void **mem)
+ctxp_compiled(const struct lysc_module *orig_compiled, struct lysc_module *compiled, struct ly_ctxp_ctx *pc)
 {
     LYA_COUNT_T u;
 
     if (orig_compiled->exts) {
         /* may be referenced in the parent */
-        ly_ctx_compiled_addr_ht_add(addr_ht, orig_compiled, compiled);
+        ly_ctxp_ref_ht_add(orig_compiled, compiled, pc->ref_ht);
     }
 
     /* mod */
-    compiled->mod = ly_ctx_compiled_addr_ht_get(addr_ht, orig_compiled->mod, 0);
+    ly_ctxp_ref_ht_get(orig_compiled->mod, 0, pc, (void **)&compiled->mod);
 
-    /* features */
-    CTXP_SIZED_ARRAY(orig_compiled->features, compiled->features, mem);
+    /* features, SIZED_ARRAY but needs special code because of tampered count */
+    if (orig_compiled->features) {
+        u = LYA_COUNT(orig_compiled->features);
+        ctxp_write(&u, sizeof u, pc, NULL);
+        ly_ctxp_alloc((u + 1) * sizeof *orig_compiled->features, pc, (void **)&compiled->features);
+    } else {
+        compiled->features = NULL;
+    }
     LYA_FOR(orig_compiled->features, u) {
-        compiled->features[u] = ly_ctx_compiled_addr_ht_get(addr_ht, orig_compiled->features[u], 0);
+        ly_ctxp_ref_ht_get(orig_compiled->features[u], 0, pc, (void **)&compiled->features[u]);
+    }
+    if (compiled->features) {
+        /* last NULL that is not counted in the array count */
+        compiled->features[LYA_COUNT(compiled->features)] = NULL;
     }
 
     /* data, referenced */
-    ctxp_children(orig_compiled->data, &compiled->data, addr_ht, ptr_set, mem);
+    ctxp_children(orig_compiled->data, &compiled->data, pc);
 
     /* rpcs, referenced */
-    ctxp_children((const struct lysc_node *)orig_compiled->rpcs, (struct lysc_node **)&compiled->rpcs, addr_ht, ptr_set, mem);
+    ctxp_children((const struct lysc_node *)orig_compiled->rpcs, (struct lysc_node **)&compiled->rpcs, pc);
 
     /* notifs, referenced */
-    ctxp_children((const struct lysc_node *)orig_compiled->notifs, (struct lysc_node **)&compiled->notifs, addr_ht, ptr_set, mem);
+    ctxp_children((const struct lysc_node *)orig_compiled->notifs, (struct lysc_node **)&compiled->notifs, pc);
 
     /* exts */
-    CTXP_SIZED_ARRAY(orig_compiled->exts, compiled->exts, mem);
+    CTXP_SIZED_ARRAY(orig_compiled->exts, compiled->exts, pc);
     LYA_FOR(orig_compiled->exts, u) {
-        ctxp_ext(&orig_compiled->exts[u], &compiled->exts[u], addr_ht, ptr_set, mem);
+        ctxp_ext(&orig_compiled->exts[u], &compiled->exts[u], pc);
     }
 }
 
 static void
-ctxp_extension(const struct lysc_ext *orig_extension, struct lysc_ext *extension, struct ly_ht *addr_ht,
-        struct ly_set *ptr_set, void **mem)
+ctxp_extension(const struct lysc_ext *orig_extension, struct lysc_ext *extension, struct ly_ctxp_ctx *pc)
 {
     LYA_COUNT_T u;
 
-    extension->name = ly_ctx_compiled_addr_ht_get(addr_ht, orig_extension->name, 0);
-    extension->argname = ly_ctx_compiled_addr_ht_get(addr_ht, orig_extension->argname, 0);
+    ly_ctxp_ref_ht_get(orig_extension->name, 0, pc, (void **)&extension->name);
+    ly_ctxp_ref_ht_get(orig_extension->argname, 0, pc, (void **)&extension->argname);
 
-    CTXP_SIZED_ARRAY(orig_extension->exts, extension->exts, mem);
+    CTXP_SIZED_ARRAY(orig_extension->exts, extension->exts, pc);
     LYA_FOR(orig_extension->exts, u) {
-        ctxp_ext(&orig_extension->exts[u], &extension->exts[u], addr_ht, ptr_set, mem);
+        ctxp_ext(&orig_extension->exts[u], &extension->exts[u], pc);
     }
 
     /* static structures in the shared library */
     extension->plugin_ref = orig_extension->plugin_ref;
 
-    extension->module = ly_ctx_compiled_addr_ht_get(addr_ht, orig_extension->module, 0);
+    ly_ctxp_ref_ht_get(orig_extension->module, 0, pc, (void **)&extension->module);
     extension->flags = orig_extension->flags;
 }
 
 static void
-ctxp_identity(const struct lysc_ident *orig_ident, struct lysc_ident *ident, struct ly_ht *addr_ht,
-        struct ly_set *ptr_set, void **mem)
+ctxp_identity(const struct lysc_ident *orig_ident, struct lysc_ident *ident, struct ly_ctxp_ctx *pc)
 {
     LYA_COUNT_T u;
 
-    ident->name = ly_ctx_compiled_addr_ht_get(addr_ht, orig_ident->name, 0);
-    ident->dsc = ly_ctx_compiled_addr_ht_get(addr_ht, orig_ident->dsc, 0);
-    ident->ref = ly_ctx_compiled_addr_ht_get(addr_ht, orig_ident->ref, 0);
-    ident->module = ly_ctx_compiled_addr_ht_get(addr_ht, orig_ident->module, 0);
+    ly_ctxp_ref_ht_get(orig_ident->name, 0, pc, (void **)&ident->name);
+    ly_ctxp_ref_ht_get(orig_ident->dsc, 0, pc, (void **)&ident->dsc);
+    ly_ctxp_ref_ht_get(orig_ident->ref, 0, pc, (void **)&ident->ref);
+    ly_ctxp_ref_ht_get(orig_ident->module, 0, pc, (void **)&ident->module);
 
     /* reference */
-    CTXP_SIZED_ARRAY(orig_ident->derived, ident->derived, mem);
+    CTXP_SIZED_ARRAY(orig_ident->derived, ident->derived, pc);
     LYA_FOR(orig_ident->derived, u) {
-        ident->derived[u] = orig_ident->derived[u];
-        ly_set_add(ptr_set, &ident->derived[u], 1, NULL);
+        ly_ctxp_orig_ref_add(orig_ident->derived[u], pc, (void **)&ident->derived[u]);
     }
 
-    CTXP_SIZED_ARRAY(orig_ident->exts, ident->exts, mem);
+    CTXP_SIZED_ARRAY(orig_ident->exts, ident->exts, pc);
     LYA_FOR(orig_ident->exts, u) {
-        ctxp_ext(&orig_ident->exts[u], &ident->exts[u], addr_ht, ptr_set, mem);
+        ctxp_ext(&orig_ident->exts[u], &ident->exts[u], pc);
     }
 
     ident->flags = orig_ident->flags;
 }
 
 static void
-ctxp_submodule(const struct lysc_submodule *orig_submod, struct lysc_submodule *submod, struct ly_ht *addr_ht)
+ctxp_submodule(const struct lysc_submodule *orig_submod, struct lysc_submodule *submod, struct ly_ctxp_ctx *pc)
 {
-    submod->name = ly_ctx_compiled_addr_ht_get(addr_ht, orig_submod->name, 0);
-    submod->revision = ly_ctx_compiled_addr_ht_get(addr_ht, orig_submod->revision, 0);
-    submod->filepath = ly_ctx_compiled_addr_ht_get(addr_ht, orig_submod->filepath, 0);
+    ly_ctxp_ref_ht_get(orig_submod->name, 0, pc, (void **)&submod->name);
+    ly_ctxp_ref_ht_get(orig_submod->revision, 0, pc, (void **)&submod->revision);
+    ly_ctxp_ref_ht_get(orig_submod->filepath, 0, pc, (void **)&submod->filepath);
 }
 
 static void
-ctxp_module(const struct lys_module *orig_mod, struct lys_module *mod, struct ly_ht *addr_ht, struct ly_set *ptr_set,
-        void **mem)
+ctxp_module(const struct lys_module *orig_mod, struct lys_module *mod, struct ly_ctxp_ctx *pc)
 {
     LYA_COUNT_T u;
 
     /* ctx already set */
 
     /* strings */
-    mod->name = ly_ctx_compiled_addr_ht_get(addr_ht, orig_mod->name, 0);
-    mod->revision = ly_ctx_compiled_addr_ht_get(addr_ht, orig_mod->revision, 0);
-    mod->ns = ly_ctx_compiled_addr_ht_get(addr_ht, orig_mod->ns, 0);
-    mod->prefix = ly_ctx_compiled_addr_ht_get(addr_ht, orig_mod->prefix, 0);
-    mod->filepath = ly_ctx_compiled_addr_ht_get(addr_ht, orig_mod->filepath, 0);
-    mod->org = ly_ctx_compiled_addr_ht_get(addr_ht, orig_mod->org, 0);
-    mod->contact = ly_ctx_compiled_addr_ht_get(addr_ht, orig_mod->contact, 0);
-    mod->dsc = ly_ctx_compiled_addr_ht_get(addr_ht, orig_mod->dsc, 0);
-    mod->ref = ly_ctx_compiled_addr_ht_get(addr_ht, orig_mod->ref, 0);
+    ly_ctxp_ref_ht_get(orig_mod->name, 0, pc, (void **)&mod->name);
+    ly_ctxp_ref_ht_get(orig_mod->revision, 0, pc, (void **)&mod->revision);
+    ly_ctxp_ref_ht_get(orig_mod->ns, 0, pc, (void **)&mod->ns);
+    ly_ctxp_ref_ht_get(orig_mod->prefix, 0, pc, (void **)&mod->prefix);
+    ly_ctxp_ref_ht_get(orig_mod->filepath, 0, pc, (void **)&mod->filepath);
+    ly_ctxp_ref_ht_get(orig_mod->org, 0, pc, (void **)&mod->org);
+    ly_ctxp_ref_ht_get(orig_mod->contact, 0, pc, (void **)&mod->contact);
+    ly_ctxp_ref_ht_get(orig_mod->dsc, 0, pc, (void **)&mod->dsc);
+    ly_ctxp_ref_ht_get(orig_mod->ref, 0, pc, (void **)&mod->ref);
 
     /* no parsed modules */
     mod->parsed = NULL;
 
     /* compiled */
-    CTXP_OPTIONAL_STRUCT(ctxp_compiled, orig_mod->compiled, mod->compiled, addr_ht, ptr_set, mem);
+    CTXP_OPTIONAL_STRUCT(ctxp_compiled, orig_mod->compiled, mod->compiled, pc);
 
     /* extensions, referenced */
-    CTXP_SIZED_ARRAY(orig_mod->extensions, mod->extensions, mem);
+    CTXP_SIZED_ARRAY(orig_mod->extensions, mod->extensions, pc);
     LYA_FOR(orig_mod->extensions, u) {
-        ly_ctx_compiled_addr_ht_add(addr_ht, &orig_mod->extensions[u], &mod->extensions[u]);
-        ctxp_extension(&orig_mod->extensions[u], &mod->extensions[u], addr_ht, ptr_set, mem);
+        ly_ctxp_ref_ht_add(&orig_mod->extensions[u], &mod->extensions[u], pc->ref_ht);
+        ctxp_extension(&orig_mod->extensions[u], &mod->extensions[u], pc);
     }
 
     /* identities, referenced */
-    CTXP_SIZED_ARRAY(orig_mod->identities, mod->identities, mem);
+    CTXP_SIZED_ARRAY(orig_mod->identities, mod->identities, pc);
     LYA_FOR(orig_mod->identities, u) {
-        ly_ctx_compiled_addr_ht_add(addr_ht, &orig_mod->identities[u], &mod->identities[u]);
-        ctxp_identity(&orig_mod->identities[u], &mod->identities[u], addr_ht, ptr_set, mem);
+        ly_ctxp_ref_ht_add(&orig_mod->identities[u], &mod->identities[u], pc->ref_ht);
+        ctxp_identity(&orig_mod->identities[u], &mod->identities[u], pc);
     }
 
     /* submodules */
-    CTXP_SIZED_ARRAY(orig_mod->submodules, mod->submodules, mem);
+    CTXP_SIZED_ARRAY(orig_mod->submodules, mod->submodules, pc);
     LYA_FOR(orig_mod->submodules, u) {
-        ctxp_submodule(&orig_mod->submodules[u], &mod->submodules[u], addr_ht);
+        ctxp_submodule(&orig_mod->submodules[u], &mod->submodules[u], pc);
     }
 
     /* augmented_by, reference */
-    CTXP_SIZED_ARRAY(orig_mod->augmented_by, mod->augmented_by, mem);
+    CTXP_SIZED_ARRAY(orig_mod->augmented_by, mod->augmented_by, pc);
     LYA_FOR(orig_mod->augmented_by, u) {
-        mod->augmented_by[u] = orig_mod->augmented_by[u];
-        ly_set_add(ptr_set, &mod->augmented_by[u], 1, NULL);
+        ly_ctxp_orig_ref_add(orig_mod->augmented_by[u], pc, (void **)&mod->augmented_by[u]);
     }
 
     /* deviated_by, reference */
-    CTXP_SIZED_ARRAY(orig_mod->deviated_by, mod->deviated_by, mem);
+    CTXP_SIZED_ARRAY(orig_mod->deviated_by, mod->deviated_by, pc);
     LYA_FOR(orig_mod->deviated_by, u) {
-        mod->deviated_by[u] = orig_mod->deviated_by[u];
-        ly_set_add(ptr_set, &mod->deviated_by[u], 1, NULL);
+        ly_ctxp_orig_ref_add(orig_mod->deviated_by[u], pc, (void **)&mod->deviated_by[u]);
     }
 
     /* flags */
@@ -1707,16 +1770,20 @@ ctxp_module(const struct lys_module *orig_mod, struct lys_module *mod, struct ly
 }
 
 void
-ly_ctx_compiled_print_context(const struct ly_ctx *orig_ctx, struct ly_ctx *ctx, struct ly_ht *addr_ht,
-        struct ly_set *ptr_set, void **mem)
+ly_ctxp_context_print(const struct ly_ctx *orig_ctx, struct ly_ctxp_ctx *pc)
 {
     uint32_t i;
+    struct ly_ctx *ctx;
+
+    /* alloc ctx and store it in HT for references */
+    ctx = ly_ctxp_alloc(sizeof *ctx, pc, NULL);
+    ly_ctxp_ref_ht_add(orig_ctx, ctx, pc->ref_ht);
 
     /* set options so they can be read by other functions */
     ctx->opts = orig_ctx->opts | LY_CTX_INT_IMMUTABLE;
 
     /* strings from the dictionary */
-    ctxp_dict_strings(orig_ctx->dict.hash_tab, addr_ht, mem);
+    ctxp_dict_strings(orig_ctx->dict.hash_tab, pc);
 
     /* dictionary, unused */
     memset(&ctx->dict, 0, sizeof ctx->dict);
@@ -1725,18 +1792,17 @@ ly_ctx_compiled_print_context(const struct ly_ctx *orig_ctx, struct ly_ctx *ctx,
     memset(&ctx->search_paths, 0, sizeof ctx->search_paths);
 
     /* modules, referenced, 2 loops because of augments (forward reference) */
-    ctxp_set(&orig_ctx->modules, &ctx->modules, mem);
+    ctxp_set(&orig_ctx->modules, &ctx->modules, pc);
     for (i = 0; i < ctx->modules.count; ++i) {
         /* allocate the shared module and store its new address in HT so it can be referenced;
          * set only the context for extension callbacks (schema-mount) */
-        ctx->modules.objs[i] = *mem;
-        ((struct lys_module *)*mem)->ctx = ctx;
-        *mem = (char *)*mem + LY_CTXP_MEM_SIZE(sizeof(struct lys_module));
-        ly_ctx_compiled_addr_ht_add(addr_ht, orig_ctx->modules.objs[i], ctx->modules.objs[i]);
+        ly_ctxp_alloc(sizeof(struct lys_module), pc, (void **)&ctx->modules.objs[i]);
+        ly_ctxp_ptr_ref_add(ctx, pc, (void **)&((struct lys_module *)ctx->modules.objs[i])->ctx);
+        ly_ctxp_ref_ht_add(orig_ctx->modules.objs[i], ctx->modules.objs[i], pc->ref_ht);
     }
     for (i = 0; i < ctx->modules.count; ++i) {
         /* parse the modules */
-        ctxp_module(orig_ctx->modules.objs[i], ctx->modules.objs[i], addr_ht, ptr_set, mem);
+        ctxp_module(orig_ctx->modules.objs[i], ctx->modules.objs[i], pc);
     }
 
     /* no imp cb */
@@ -1761,8 +1827,8 @@ ly_ctx_compiled_print_context(const struct ly_ctx *orig_ctx, struct ly_ctx *ctx,
 }
 
 LY_ERR
-ly_ctx_compiled_ext_stmts_storage_print(const struct lysc_ext_substmt *orig_substmts, struct lysc_ext_substmt *substmts,
-        struct ly_ht *addr_ht, struct ly_set *ptr_set, void **mem)
+ly_ctxp_ext_stmts_storage_print(const struct lysc_ext_substmt *orig_substmts, struct lysc_ext_substmt *substmts,
+        struct ly_ctxp_ctx *pc)
 {
     LY_ERR rc = LY_SUCCESS;
     LYA_COUNT_T u, v;
@@ -1794,11 +1860,12 @@ ly_ctx_compiled_ext_stmts_storage_print(const struct lysc_ext_substmt *orig_subs
             node = *(const struct lysc_node **)orig_substmts[u].storage_p;
 
             /* ht check, make sure the node list is stored only once */
-            if (ly_ctx_compiled_addr_ht_get(addr_ht, node, 1)) {
+            ly_ctxp_ref_ht_get(node, 1, pc, substmts[u].storage_p);
+            if (*substmts[u].storage_p) {
                 break;
             }
 
-            ctxp_children(node, (struct lysc_node **)substmts[u].storage_p, addr_ht, ptr_set, mem);
+            ctxp_children(node, (struct lysc_node **)substmts[u].storage_p, pc);
             break;
         case LY_STMT_ARGUMENT:
         case LY_STMT_CONTACT:
@@ -1813,16 +1880,16 @@ ly_ctx_compiled_ext_stmts_storage_print(const struct lysc_ext_substmt *orig_subs
         case LY_STMT_REFERENCE:
         case LY_STMT_UNITS:
             /* string, in the dictionary */
-            *substmts[u].storage_p = ly_ctx_compiled_addr_ht_get(addr_ht, *orig_substmts[u].storage_p, 0);
+            ly_ctxp_ref_ht_get(*orig_substmts[u].storage_p, 0, pc, substmts[u].storage_p);
             break;
         case LY_STMT_BIT:
         case LY_STMT_ENUM: {
             const struct lysc_type_bitenum_item *orig_enums = *orig_substmts[u].storage_p;
             struct lysc_type_bitenum_item *enums = *substmts[u].storage_p;
 
-            CTXP_SIZED_ARRAY(orig_enums, enums, mem);
+            CTXP_SIZED_ARRAY(orig_enums, enums, pc);
             LYA_FOR(orig_enums, v) {
-                ctxp_enum(&orig_enums[v], &enums[v], addr_ht, ptr_set, mem);
+                ctxp_enum(&orig_enums[v], &enums[v], pc);
             }
             break;
         }
@@ -1836,9 +1903,9 @@ ly_ctx_compiled_ext_stmts_storage_print(const struct lysc_ext_substmt *orig_subs
             const struct lysc_ext_instance *orig_exts = *orig_substmts[u].storage_p;
             struct lysc_ext_instance *exts = *substmts[u].storage_p;
 
-            CTXP_SIZED_ARRAY(orig_exts, exts, mem);
+            CTXP_SIZED_ARRAY(orig_exts, exts, pc);
             LYA_FOR(orig_exts, v) {
-                ctxp_ext(&orig_exts[v], &exts[v], addr_ht, ptr_set, mem);
+                ctxp_ext(&orig_exts[v], &exts[v], pc);
             }
             break;
         }
@@ -1850,17 +1917,16 @@ ly_ctx_compiled_ext_stmts_storage_print(const struct lysc_ext_substmt *orig_subs
             const struct lysc_ident *orig_identities = *orig_substmts[u].storage_p;
             struct lysc_ident *identities = *substmts[u].storage_p;
 
-            CTXP_SIZED_ARRAY(orig_identities, identities, mem);
+            CTXP_SIZED_ARRAY(orig_identities, identities, pc);
             LYA_FOR(orig_identities, v) {
-                ctxp_identity(&orig_identities[v], &identities[v], addr_ht, ptr_set, mem);
+                ctxp_identity(&orig_identities[v], &identities[v], pc);
             }
             break;
         }
         case LY_STMT_LENGTH:
         case LY_STMT_RANGE:
-            *substmts[u].storage_p = *mem;
-            *mem = (char *)*mem + LY_CTXP_MEM_SIZE(sizeof(struct lysc_range));
-            ctxp_range(*orig_substmts[u].storage_p, *substmts[u].storage_p, addr_ht, ptr_set, mem);
+            ly_ctxp_alloc(sizeof(struct lysc_range), pc, substmts[u].storage_p);
+            ctxp_range(*orig_substmts[u].storage_p, *substmts[u].storage_p, pc);
             break;
         case LY_STMT_MAX_ELEMENTS:
         case LY_STMT_MIN_ELEMENTS:
@@ -1870,9 +1936,9 @@ ly_ctx_compiled_ext_stmts_storage_print(const struct lysc_ext_substmt *orig_subs
             const struct lysc_must *orig_musts = *orig_substmts[u].storage_p;
             struct lysc_must *musts = *substmts[u].storage_p;
 
-            CTXP_SIZED_ARRAY(orig_musts, musts, mem);
+            CTXP_SIZED_ARRAY(orig_musts, musts, pc);
             LYA_FOR(orig_musts, v) {
-                ctxp_must(&orig_musts[v], &musts[v], addr_ht, ptr_set, mem);
+                ctxp_must(&orig_musts[v], &musts[v], pc);
             }
             break;
         }
@@ -1880,9 +1946,9 @@ ly_ctx_compiled_ext_stmts_storage_print(const struct lysc_ext_substmt *orig_subs
             const struct lysc_pattern **orig_patterns = *orig_substmts[u].storage_p;
             struct lysc_pattern **patterns = *substmts[u].storage_p;
 
-            CTXP_SIZED_ARRAY(orig_patterns, patterns, mem);
+            CTXP_SIZED_ARRAY(orig_patterns, patterns, pc);
             LYA_FOR(orig_patterns, v) {
-                ctxp_pattern(orig_patterns[v], &patterns[v], addr_ht, ptr_set, mem);
+                ctxp_pattern(orig_patterns[v], &patterns[v], pc);
             }
             break;
         }
@@ -1891,10 +1957,10 @@ ly_ctx_compiled_ext_stmts_storage_print(const struct lysc_ext_substmt *orig_subs
             memcpy(substmts[u].storage_p, orig_substmts[u].storage_p, sizeof(uint64_t));
             break;
         case LY_STMT_TYPE:
-            ctxp_type(*orig_substmts[u].storage_p, (struct lysc_type **)substmts[u].storage_p, addr_ht, ptr_set, mem);
+            ctxp_type(*orig_substmts[u].storage_p, (struct lysc_type **)substmts[u].storage_p, pc);
             break;
         case LY_STMT_WHEN:
-            ctxp_when(*orig_substmts[u].storage_p, (struct lysc_when **)substmts[u].storage_p, addr_ht, ptr_set, mem);
+            ctxp_when(*orig_substmts[u].storage_p, (struct lysc_when **)substmts[u].storage_p, pc);
             break;
         case LY_STMT_IF_FEATURE:
             /* not compiled, but can be a substatement */
@@ -1936,43 +2002,4 @@ ly_ctx_compiled_ext_stmts_storage_print(const struct lysc_ext_substmt *orig_subs
 
 cleanup:
     return rc;
-}
-
-void *
-ly_ctx_compiled_addr_ht_get(const struct ly_ht *addr_ht, const void *addr, ly_bool ignore_not_found)
-{
-    struct ctxp_ht_addr val = {0}, *val_p;
-    uint32_t hash;
-
-    if (!addr) {
-        return NULL;
-    }
-
-    val.orig_addr = addr;
-    hash = lyht_hash((const char *)&addr, sizeof addr);
-
-    /* try to find the orig_addr */
-    if (lyht_find(addr_ht, &val, hash, (void **)&val_p) == LY_ENOTFOUND) {
-        if (!ignore_not_found) {
-            assert(0);
-            LOGINT(NULL);
-        }
-        return NULL;
-    }
-
-    return (void *)val_p->addr;
-}
-
-LY_ERR
-ly_ctx_compiled_addr_ht_add(struct ly_ht *addr_ht, const void *orig_addr, const void *addr)
-{
-    struct ctxp_ht_addr val;
-    uint32_t hash;
-
-    val.orig_addr = orig_addr;
-    val.addr = addr;
-    hash = lyht_hash((const char *)&orig_addr, sizeof orig_addr);
-
-    /* insert the value */
-    return lyht_insert(addr_ht, &val, hash, NULL);
 }

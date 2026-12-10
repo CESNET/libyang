@@ -2036,10 +2036,10 @@ static void
 test_compiled_print(void **state)
 {
     int size;
-    void *mem, *mem_end;
+    void *mem, *mem2, *mem_end;
     struct lyd_node *tree = NULL;
     struct ly_ctx *printed_ctx = NULL, *printed_ctx2 = NULL;
-    const char *yang, *xml;
+    const char *yang, *xml1, *xml2;
     const char *features[] = {"feat", NULL};
 
     /* recreate the context, using builtin/static plugins only */
@@ -2119,7 +2119,7 @@ test_compiled_print(void **state)
     mem = malloc(size);
     assert_non_null(mem);
 
-    /* print the context into the shared memory */
+    /* print the context into the memory */
     assert_int_equal(LY_SUCCESS, ly_ctx_compiled_print(UTEST_LYCTX, mem, &mem_end));
     assert_int_equal((char *)mem_end - (char *)mem, size);
 
@@ -2130,7 +2130,7 @@ test_compiled_print(void **state)
     assert_int_equal(LY_EEXIST, ly_ctx_new_printed(mem, &printed_ctx2));
 
     /* try to parse data with the printed ctx */
-    xml = "<root xmlns=\"urn:m1\">\n"
+    xml1 = "<root xmlns=\"urn:m1\">\n"
             "  <a xmlns:m1=\"urn:m1\">/m1:root/m1:b</a>\n"
             "  <b>true</b>\n"
             "  <c>Zm9vYmFy</c>\n"
@@ -2152,29 +2152,54 @@ test_compiled_print(void **state)
             "  </g>\n"
             "  <a xmlns=\"urn:m2\" xmlns:m1=\"urn:m1\">m1:id1</a>\n"
             "</root>\n";
-    assert_int_equal(LY_SUCCESS, lyd_parse_data_mem(printed_ctx, xml,
+    assert_int_equal(LY_SUCCESS, lyd_parse_data_mem(printed_ctx, xml1,
             LYD_XML, LYD_PARSE_STRICT, LYD_VALIDATE_PRESENT, &tree));
 
-    CHECK_LYD_STRING_PARAM(tree, xml, LYD_XML, 0);
+    CHECK_LYD_STRING_PARAM(tree, xml1, LYD_XML, 0);
     lyd_free_all(tree);
 
     /* parse structure extension data with the printed ctx */
-    xml = "<struct xmlns=\"urn:m3\">\n"
+    xml2 = "<struct xmlns=\"urn:m3\">\n"
             "  <a>\n"
             "    <b>abc</b>\n"
             "    <c xmlns=\"urn:m4\">24</c>\n"
             "  </a>\n"
             "</struct>\n";
-    assert_int_equal(LY_SUCCESS, ly_in_new_memory(xml, &UTEST_IN));
+    assert_int_equal(LY_SUCCESS, ly_in_new_memory(xml2, &UTEST_IN));
     assert_int_equal(LY_SUCCESS, lyd_parse_data(UTEST_LYCTX, NULL, UTEST_IN, LYD_XML, LYD_PARSE_STRICT, LYD_VALIDATE_PRESENT, &tree));
 
-    CHECK_LYD_STRING_PARAM(tree, xml, LYD_XML, 0);
+    CHECK_LYD_STRING_PARAM(tree, xml2, LYD_XML, 0);
 
     lyd_free_all(tree);
 
     /* cleanup */
     ly_ctx_destroy(printed_ctx);
+
+    /* try also using a different address for print and different for using the context */
+    memset(mem, 0, size);
+    mem2 = malloc(size);
+    assert_non_null(mem2);
+    assert_int_equal(LY_SUCCESS, ly_ctx_compiled_print_address(UTEST_LYCTX, mem2, mem, &mem_end));
+    memcpy(mem2, mem, size);
+    memset(mem, 0, size);
+
+    assert_int_equal(LY_SUCCESS, ly_ctx_new_printed(mem2, &printed_ctx));
+
+    assert_int_equal(LY_SUCCESS, lyd_parse_data_mem(printed_ctx, xml1,
+            LYD_XML, LYD_PARSE_STRICT, LYD_VALIDATE_PRESENT, &tree));
+    CHECK_LYD_STRING_PARAM(tree, xml1, LYD_XML, 0);
+    lyd_free_all(tree);
+
+    ly_in_memory(UTEST_IN, xml2);
+    assert_int_equal(LY_SUCCESS, lyd_parse_data(UTEST_LYCTX, NULL, UTEST_IN, LYD_XML, LYD_PARSE_STRICT, LYD_VALIDATE_PRESENT,
+            &tree));
+    CHECK_LYD_STRING_PARAM(tree, xml2, LYD_XML, 0);
+    lyd_free_all(tree);
+
+    /* cleanup */
+    ly_ctx_destroy(printed_ctx);
     free(mem);
+    free(mem2);
 }
 
 static void

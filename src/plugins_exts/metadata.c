@@ -216,21 +216,21 @@ annotation_compiled_size(const struct lysc_ext_instance *ext, struct ly_ht *addr
 
 static LY_ERR
 annotation_compiled_print(const struct lysc_ext_instance *orig_ext, struct lysc_ext_instance *ext,
-        struct ly_ht *addr_ht, struct ly_set *ptr_set, void **mem)
+        struct ly_ctxp_ctx *pc)
 {
     struct lysc_ext_metadata *ann_cdata;
 
-    ann_cdata = ext->compiled = *mem;
-    *mem = (char *)*mem + LY_CTXP_MEM_SIZE(sizeof *ann_cdata);
+    lyplg_ext_compiled_print_alloc(sizeof *ann_cdata, pc, (void **)&ext->compiled);
+    ann_cdata = ext->compiled;
     memset(ann_cdata, 0, sizeof *ann_cdata);
 
-    ext->substmts[1].storage_p = (void **)&ann_cdata->units;
-    ext->substmts[2].storage_p = (void **)&ann_cdata->flags;
-    ext->substmts[3].storage_p = (void **)&ann_cdata->type;
-    ext->substmts[4].storage_p = (void **)&ann_cdata->dsc;
-    ext->substmts[5].storage_p = (void **)&ann_cdata->ref;
+    lyplg_ext_compiled_print_ptr_ref_addr(&ann_cdata->units, pc, (void **)&ext->substmts[1].storage_p);
+    lyplg_ext_compiled_print_ptr_ref_addr(&ann_cdata->flags, pc, (void **)&ext->substmts[2].storage_p);
+    lyplg_ext_compiled_print_ptr_ref_addr(&ann_cdata->type, pc, (void **)&ext->substmts[3].storage_p);
+    lyplg_ext_compiled_print_ptr_ref_addr(&ann_cdata->dsc, pc, (void **)&ext->substmts[4].storage_p);
+    lyplg_ext_compiled_print_ptr_ref_addr(&ann_cdata->ref, pc, (void **)&ext->substmts[5].storage_p);
 
-    return lyplg_ext_compiled_stmts_storage_print(orig_ext->substmts, ext->substmts, addr_ht, ptr_set, mem);
+    return lyplg_ext_compiled_stmts_storage_print(orig_ext->substmts, ext->substmts, pc);
 }
 
 /**

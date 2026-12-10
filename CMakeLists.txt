@@ -211,6 +211,7 @@ set(internal_headers
     src/path.h
     src/plugins_internal.h
     src/printer_internal.h
+    src/printer_context.h
     src/schema_compile.h
     src/schema_compile_amend.h
     src/schema_compile_node.h

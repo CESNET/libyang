@@ -261,15 +261,14 @@ yandgata_compiled_size(const struct lysc_ext_instance *ext, struct ly_ht *addr_h
 }
 
 static LY_ERR
-yangdata_compiled_print(const struct lysc_ext_instance *orig_ext, struct lysc_ext_instance *ext, struct ly_ht *addr_ht,
-        struct ly_set *ptr_set, void **mem)
+yangdata_compiled_print(const struct lysc_ext_instance *orig_ext, struct lysc_ext_instance *ext, struct ly_ctxp_ctx *pc)
 {
     ext->compiled = NULL;
-    ext->substmts[0].storage_p = (void **)&ext->compiled;
-    ext->substmts[1].storage_p = (void **)&ext->compiled;
-    ext->substmts[2].storage_p = (void **)&ext->compiled;
+    lyplg_ext_compiled_print_ptr_ref_addr(&ext->compiled, pc, (void **)&ext->substmts[0].storage_p);
+    lyplg_ext_compiled_print_ptr_ref_addr(&ext->compiled, pc, (void **)&ext->substmts[1].storage_p);
+    lyplg_ext_compiled_print_ptr_ref_addr(&ext->compiled, pc, (void **)&ext->substmts[2].storage_p);
 
-    return lyplg_ext_compiled_stmts_storage_print(orig_ext->substmts, ext->substmts, addr_ht, ptr_set, mem);
+    return lyplg_ext_compiled_stmts_storage_print(orig_ext->substmts, ext->substmts, pc);
 }
 
 /**

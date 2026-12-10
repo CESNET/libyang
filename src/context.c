@@ -39,8 +39,10 @@
 #include "ly_common.h"
 #include "lyb.h"
 #include "parser_data.h"
+#include "plugins_exts.h"
 #include "plugins_internal.h"
 #include "plugins_types.h"
+#include "printer_context.h"
 #include "schema_compile.h"
 #include "semver.h"
 #include "set.h"
@@ -1550,7 +1552,7 @@ ly_ctx_compiled_size(const struct ly_ctx *ctx)
     ht = lyht_new(0, sizeof(void *), ctxs_ptr_val_equal, NULL, 1);
     LY_CHECK_RET(!ht, -1);
 
-    ly_ctx_compiled_size_context(ctx, ht, &size);
+    ly_ctxp_context_size(ctx, ht, &size);
 
     /* cleanup */
     lyht_free(ht, NULL);
@@ -1560,7 +1562,7 @@ ly_ctx_compiled_size(const struct ly_ctx *ctx)
 static ly_bool
 ctxp_ptr_val_equal(void *val1_p, void *val2_p, ly_bool UNUSED(mod), void *UNUSED(cb_data))
 {
-    struct ctxp_ht_addr *val1, *val2;
+    struct ctxp_ht_ref *val1, *val2;
 
     val1 = val1_p;
     val2 = val2_p;
@@ -1571,44 +1573,60 @@ ctxp_ptr_val_equal(void *val1_p, void *val2_p, ly_bool UNUSED(mod), void *UNUSED
 LIBYANG_API_DEF LY_ERR
 ly_ctx_compiled_print(const struct ly_ctx *ctx, void *mem, void **mem_end)
 {
-    struct ly_ctx *pctx;
-    struct ly_ht *addr_ht = NULL;
-    struct ly_set ptr_set = {0};
-    void **ptr_p;
+    return ly_ctx_compiled_print_address(ctx, mem, mem, mem_end);
+}
+
+LIBYANG_API_DEF LY_ERR
+ly_ctx_compiled_print_address(const struct ly_ctx *ctx, void *target_address, void *mem, void **mem_end)
+{
+    LY_ERR rc = LY_SUCCESS;
+    struct ly_ctxp_ctx pc = {0};
+    void **ref_p;
     uint32_t i;
 
     LY_CHECK_ARG_RET(ctx, ctx, mem, LY_EINVAL);
 
     if (ctx->plugins_types.count || ctx->plugins_extensions.count || !(ctx->opts & LY_CTX_STATIC_PLUGINS_ONLY)) {
         LOGERR(ctx, LY_EINVAL, "Printing context with dynamic type or extension plugins is not supported.");
-        return LY_EINVAL;
+        rc = LY_EINVAL;
+        goto cleanup;
     }
+
+    /* set the base address to write to */
+    pc.mem = mem;
+    pc.addr_off = (char *)target_address - (char *)mem;
+
+    /* prepare sets */
+    LY_CHECK_GOTO(rc = ly_set_new(&pc.ref_set), cleanup);
+    LY_CHECK_GOTO(rc = ly_set_new(&pc.ptr_set), cleanup);
 
     /* create hash table for shared structures */
-    addr_ht = lyht_new(0, sizeof(struct ctxp_ht_addr), ctxp_ptr_val_equal, NULL, 1);
-    LY_CHECK_RET(!addr_ht, -1);
+    pc.ref_ht = lyht_new(0, sizeof(struct ctxp_ht_ref), ctxp_ptr_val_equal, NULL, 1);
+    LY_CHECK_ERR_GOTO(!pc.ref_ht, rc = LY_EMEM, cleanup);
 
-    /* context, referenced */
-    pctx = mem;
-    mem = (char *)mem + LY_CTXP_MEM_SIZE(sizeof *pctx);
-    ly_ctx_compiled_addr_ht_add(addr_ht, ctx, pctx);
+    /* print the context */
+    ly_ctxp_context_print(ctx, &pc);
 
-    /* members */
-    ly_ctx_compiled_print_context(ctx, pctx, addr_ht, &ptr_set, &mem);
-
-    /* set all the pointers to the printed structures */
-    for (i = 0; i < ptr_set.count; ++i) {
-        ptr_p = ptr_set.objs[i];
-        *ptr_p = ly_ctx_compiled_addr_ht_get(addr_ht, *ptr_p, 0);
+    /* set all the pointers to the printed structures, adds pointers to ptr_set */
+    for (i = 0; i < pc.ref_set->count; ++i) {
+        ref_p = pc.ref_set->objs[i];
+        ly_ctxp_ref_ht_get(*ref_p, 0, &pc, ref_p);
     }
 
-    /* cleanup */
-    lyht_free(addr_ht, NULL);
-    ly_set_erase(&ptr_set, NULL);
-    if (mem_end) {
-        *mem_end = mem;
+    /* finally, move all the pointers to assume start at the target address */
+    for (i = 0; i < pc.ptr_set->count; ++i) {
+        ref_p = pc.ptr_set->objs[i];
+        *ref_p = (char *)*ref_p + pc.addr_off;
     }
-    return LY_SUCCESS;
+
+cleanup:
+    lyht_free(pc.ref_ht, NULL);
+    ly_set_free(pc.ref_set, NULL);
+    ly_set_free(pc.ptr_set, NULL);
+    if (!rc && mem_end) {
+        *mem_end = pc.mem;
+    }
+    return rc;
 }
 
 LIBYANG_API_DEF LY_ERR

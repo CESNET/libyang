@@ -342,7 +342,7 @@ schema_mount_create_ctx(const struct lysc_ext_instance *ext, const struct lyd_no
     }
 
     /* set the parent context */
-    lyplg_ext_set_parent_ctx(*ext_ctx, ext->module->ctx);
+    lyplg_ext_set_parent_ctx(*ext_ctx, ext->module->ctx, NULL);
 
 cleanup:
     free(sdirs);
@@ -1477,7 +1477,7 @@ schema_mount_compiled_size(const struct lysc_ext_instance *ext, struct ly_ht *ad
 
 static LY_ERR
 schema_mount_compiled_print(const struct lysc_ext_instance *orig_ext, struct lysc_ext_instance *ext,
-        struct ly_ht *addr_ht, struct ly_set *UNUSED(ptr_set), void **mem)
+        struct ly_ctxp_ctx *pc)
 {
     const struct lyplg_ext_sm *orig_sm_data = orig_ext->compiled;
     struct lyplg_ext_sm *sm_data;
@@ -1486,8 +1486,8 @@ schema_mount_compiled_print(const struct lysc_ext_instance *orig_ext, struct lys
     void *ctx_mem;
 
     /* sm_data */
-    ext->compiled = sm_data = *mem;
-    *mem = (char *)*mem + LY_CTXP_MEM_SIZE(sizeof *sm_data);
+    lyplg_ext_compiled_print_alloc(sizeof *sm_data, pc, (void **)&ext->compiled);
+    sm_data = ext->compiled;
 
     pthread_mutexattr_init(&attr);
     pthread_mutexattr_setpshared(&attr, PTHREAD_PROCESS_SHARED);
@@ -1496,46 +1496,46 @@ schema_mount_compiled_print(const struct lysc_ext_instance *orig_ext, struct lys
     memset(&sm_data->inln, 0, sizeof sm_data->inln);
 
     /* use previously printed shared schema, if any */
-    sm_data->shared = lyplg_ext_compiled_print_get_addr(addr_ht, orig_sm_data->shared);
+    lyplg_ext_compiled_print_get_addr(orig_sm_data->shared, pc, (void **)&sm_data->shared);
     if (sm_data->shared) {
         return LY_SUCCESS;
     }
 
     /* sm_data->shared */
-    sm_data->shared = *mem;
-    *mem = (char *)*mem + LY_CTXP_MEM_SIZE(sizeof *sm_data->shared);
+    lyplg_ext_compiled_print_alloc(sizeof *sm_data->shared, pc, (void **)&sm_data->shared);
 
     sm_data->shared->schema_count = orig_sm_data->shared->schema_count;
     sm_data->shared->ref_count = orig_sm_data->shared->ref_count;
 
     /* sm_data->shared->schemas */
     if (orig_sm_data->shared->schemas) {
-        sm_data->shared->schemas = *mem;
-        *mem = (char *)*mem + LY_CTXP_MEM_SIZE(sm_data->shared->schema_count * sizeof *sm_data->shared->schemas);
+        lyplg_ext_compiled_print_alloc(sm_data->shared->schema_count * sizeof *sm_data->shared->schemas, pc,
+                (void **)&sm_data->shared->schemas);
 
         for (i = 0; i < sm_data->shared->schema_count; ++i) {
             /* ctx */
-            ctx_mem = *mem;
-            LY_CHECK_RET(ly_ctx_compiled_print(orig_sm_data->shared->schemas[i].ctx, ctx_mem, mem));
+            ctx_mem = pc->mem;
+            LY_CHECK_RET(ly_ctx_compiled_print_address(orig_sm_data->shared->schemas[i].ctx,
+                    (char *)ctx_mem + pc->addr_off, ctx_mem, &pc->mem));
             LY_CHECK_RET(ly_ctx_new_printed(ctx_mem, &sm_data->shared->schemas[i].ctx));
             assert(ext->module->ctx);
-            LY_CHECK_RET(lyplg_ext_set_parent_ctx(ctx_mem, ext->module->ctx));
-            sm_data->shared->schemas[i].ctx = ctx_mem;
+            LY_CHECK_RET(lyplg_ext_set_parent_ctx(ctx_mem, ext->module->ctx, pc));
+            lyplg_ext_compiled_print_ptr_ref_addr(ctx_mem, pc, (void **)&sm_data->shared->schemas[i].ctx);
 
             /* mount_point */
-            strcpy(*mem, orig_sm_data->shared->schemas[i].mount_point);
-            sm_data->shared->schemas[i].mount_point = *mem;
-            *mem = (char *)*mem + LY_CTXP_MEM_SIZE(strlen(sm_data->shared->schemas[i].mount_point) + 1);
+            lyplg_ext_compiled_print_alloc(strlen(orig_sm_data->shared->schemas[i].mount_point) + 1, pc,
+                    (void **)&sm_data->shared->schemas[i].mount_point);
+            strcpy(sm_data->shared->schemas[i].mount_point, orig_sm_data->shared->schemas[i].mount_point);
 
             /* content_id */
-            strcpy(*mem, orig_sm_data->shared->schemas[i].content_id);
-            sm_data->shared->schemas[i].content_id = *mem;
-            *mem = (char *)*mem + LY_CTXP_MEM_SIZE(strlen(sm_data->shared->schemas[i].content_id) + 1);
+            lyplg_ext_compiled_print_alloc(strlen(sm_data->shared->schemas[i].content_id) + 1, pc,
+                    (void **)&sm_data->shared->schemas[i].content_id);
+            strcpy(sm_data->shared->schemas[i].content_id, orig_sm_data->shared->schemas[i].content_id);
         }
     }
 
     /* store the shared schema to be reused by other extension instances */
-    LY_CHECK_RET(lyplg_ext_compiled_print_add_addr(addr_ht, orig_sm_data->shared, sm_data->shared));
+    LY_CHECK_RET(lyplg_ext_compiled_print_add_addr(orig_sm_data->shared, sm_data->shared, pc->ref_ht));
 
     return LY_SUCCESS;
 }

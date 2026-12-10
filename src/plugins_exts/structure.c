@@ -309,8 +309,7 @@ structure_compiled_size(const struct lysc_ext_instance *ext, struct ly_ht *addr_
 }
 
 static LY_ERR
-structure_compiled_print(const struct lysc_ext_instance *orig_ext, struct lysc_ext_instance *ext, struct ly_ht *addr_ht,
-        struct ly_set *ptr_set, void **mem)
+structure_compiled_print(const struct lysc_ext_instance *orig_ext, struct lysc_ext_instance *ext, struct ly_ctxp_ctx *pc)
 {
     LY_ERR r;
     struct lysc_ext_instance_structure *struct_cdata, *orig_cdata;
@@ -318,43 +317,42 @@ structure_compiled_print(const struct lysc_ext_instance *orig_ext, struct lysc_e
     orig_cdata = orig_ext->compiled;
 
     /* ext structure */
-    struct_cdata = ext->compiled = *mem;
-    *mem = (char *)*mem + LY_CTXP_MEM_SIZE(sizeof *struct_cdata);
+    lyplg_ext_compiled_print_alloc(sizeof *struct_cdata, pc, (void **)&ext->compiled);
+    struct_cdata = ext->compiled;
     memset(struct_cdata, 0, sizeof *struct_cdata);
 
     /* top_cont */
-    struct_cdata->top_cont = *mem;
-    *mem = (char *)*mem + LY_CTXP_MEM_SIZE(sizeof *struct_cdata->top_cont);
-    lyplg_ext_compiled_print_add_addr(addr_ht, orig_cdata->top_cont, struct_cdata->top_cont);
+    lyplg_ext_compiled_print_alloc(sizeof *struct_cdata->top_cont, pc, (void **)&struct_cdata->top_cont);
     memset(struct_cdata->top_cont, 0, sizeof *struct_cdata->top_cont);
+    lyplg_ext_compiled_print_add_addr(orig_cdata->top_cont, struct_cdata->top_cont, pc->ref_ht);
 
     /* substatements */
-    ext->substmts[0].storage_p = (void **)&struct_cdata->top_cont->musts;
-    ext->substmts[1].storage_p = (void **)&struct_cdata->top_cont->flags;
-    ext->substmts[2].storage_p = (void **)&struct_cdata->top_cont->dsc;
-    ext->substmts[3].storage_p = (void **)&struct_cdata->top_cont->ref;
+    lyplg_ext_compiled_print_ptr_ref_addr(&struct_cdata->top_cont->musts, pc, (void **)&ext->substmts[0].storage_p);
+    lyplg_ext_compiled_print_ptr_ref_addr(&struct_cdata->top_cont->flags, pc, (void **)&ext->substmts[1].storage_p);
+    lyplg_ext_compiled_print_ptr_ref_addr(&struct_cdata->top_cont->dsc, pc, (void **)&ext->substmts[2].storage_p);
+    lyplg_ext_compiled_print_ptr_ref_addr(&struct_cdata->top_cont->ref, pc, (void **)&ext->substmts[3].storage_p);
 
-    ext->substmts[6].storage_p = (void **)&struct_cdata->top_cont->child;
-    ext->substmts[7].storage_p = (void **)&struct_cdata->top_cont->child;
-    ext->substmts[8].storage_p = (void **)&struct_cdata->top_cont->child;
-    ext->substmts[9].storage_p = (void **)&struct_cdata->top_cont->child;
-    ext->substmts[10].storage_p = (void **)&struct_cdata->top_cont->child;
-    ext->substmts[11].storage_p = (void **)&struct_cdata->top_cont->child;
-    ext->substmts[12].storage_p = (void **)&struct_cdata->top_cont->child;
-    ext->substmts[13].storage_p = (void **)&struct_cdata->top_cont->child;
+    lyplg_ext_compiled_print_ptr_ref_addr(&struct_cdata->top_cont->child, pc, (void **)&ext->substmts[6].storage_p);
+    lyplg_ext_compiled_print_ptr_ref_addr(&struct_cdata->top_cont->child, pc, (void **)&ext->substmts[7].storage_p);
+    lyplg_ext_compiled_print_ptr_ref_addr(&struct_cdata->top_cont->child, pc, (void **)&ext->substmts[8].storage_p);
+    lyplg_ext_compiled_print_ptr_ref_addr(&struct_cdata->top_cont->child, pc, (void **)&ext->substmts[9].storage_p);
+    lyplg_ext_compiled_print_ptr_ref_addr(&struct_cdata->top_cont->child, pc, (void **)&ext->substmts[10].storage_p);
+    lyplg_ext_compiled_print_ptr_ref_addr(&struct_cdata->top_cont->child, pc, (void **)&ext->substmts[11].storage_p);
+    lyplg_ext_compiled_print_ptr_ref_addr(&struct_cdata->top_cont->child, pc, (void **)&ext->substmts[12].storage_p);
+    lyplg_ext_compiled_print_ptr_ref_addr(&struct_cdata->top_cont->child, pc, (void **)&ext->substmts[13].storage_p);
 
-    r = lyplg_ext_compiled_stmts_storage_print(orig_ext->substmts, ext->substmts, addr_ht, ptr_set, mem);
+    r = lyplg_ext_compiled_stmts_storage_print(orig_ext->substmts, ext->substmts, pc);
     if (r) {
         return r;
     }
 
     /* top_cont substatements that are now in addr_ht */
-    struct_cdata->top_cont->name = lyplg_ext_compiled_print_get_addr(addr_ht, orig_cdata->top_cont->name);
+    lyplg_ext_compiled_print_get_addr(orig_cdata->top_cont->name, pc, (void **)&struct_cdata->top_cont->name);
     assert(struct_cdata->top_cont->name);
     struct_cdata->top_cont->nodetype = orig_cdata->top_cont->nodetype;
-    struct_cdata->top_cont->module = lyplg_ext_compiled_print_get_addr(addr_ht, orig_cdata->top_cont->module);
+    lyplg_ext_compiled_print_get_addr(orig_cdata->top_cont->module, pc, (void **)&struct_cdata->top_cont->module);
     assert(struct_cdata->top_cont->module);
-    struct_cdata->top_cont->prev = lyplg_ext_compiled_print_get_addr(addr_ht, orig_cdata->top_cont->prev);
+    lyplg_ext_compiled_print_get_addr(orig_cdata->top_cont->prev, pc, (void **)&struct_cdata->top_cont->prev);
     assert(struct_cdata->top_cont->prev);
 
     return LY_SUCCESS;
