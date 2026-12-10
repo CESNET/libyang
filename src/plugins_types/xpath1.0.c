@@ -96,7 +96,7 @@ lyplg_type_xpath10_print_token(const char *token, uint32_t tok_len, ly_bool is_n
 
                 /* find the node */
                 r = lys_find_child_node(resolve_ctx, *ctx_node, *ctx_mod, str_begin, len, resolve_format,
-                        (void *)resolve_prefix_data, str_next, len2, 0, &node, NULL);
+                        (void *)resolve_prefix_data, str_next, len2, 0, 1, &node, NULL);
                 if (r) {
                     /* we were not able to find the node but this function does not strictly require it, only the
                      * module must be found */

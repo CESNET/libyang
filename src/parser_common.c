@@ -184,7 +184,7 @@ lyd_parser_get_snode(struct lyd_ctx *lydctx, ly_bool is_attr, const char *prefix
         r = LY_ENOT;
     } else {
         r = lys_find_child_node(parent ? LYD_CTX(parent) : lydctx->data_ctx->ctx, sparent, mod, prefix, prefix_len,
-                LY_VALUE_JSON, NULL, name, name_len, getnext_opts, snode, ext);
+                LY_VALUE_JSON, NULL, name, name_len, getnext_opts, 0, snode, ext);
         LY_CHECK_RET(r && (r != LY_ENOT), r);
     }
 

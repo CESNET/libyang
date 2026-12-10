@@ -561,35 +561,15 @@ ly_path_compile_snode(const struct ly_ctx *ctx, const struct lysc_node *cur_node
         name_len = expr->tok_len[tok_idx];
     }
 
-    /* find the module */
-    mod = lys_find_module(ctx_node ? ctx_node->module->ctx : ctx, ctx_node, pref, len, format, prefix_data);
-    if (mod && mod->implemented) {
-        /* find a standard schema node */
-        sparent = (ctx_node && !(ctx_node->nodetype & LYD_NODE_ANY)) ? ctx_node : NULL;
-        while ((node = lys_getnext(node, sparent, mod->compiled, is_output ? LYS_GETNEXT_OUTPUT : 0))) {
-            if (node->module != mod) {
-                continue;
-            }
-
-            if (!ly_strncmp(node->name, name, name_len)) {
-                break;
-            }
-        }
-    }
-
-    if (!node) {
-        /* find a node in an extension, the module may exist only in its context (such as a schema-mount context) */
-        r = lys_find_child_node_ext(ctx_node ? ctx_node->module->ctx : ctx, NULL, NULL, ctx_node, pref, len, format,
-                prefix_data, name, name_len, is_xpath, &node, ext);
-        if (r && (r != LY_ENOT)) {
-            rc = r;
-            goto cleanup;
-        }
-    }
+    /* find the node */
+    sparent = (ctx_node && !(ctx_node->nodetype & LYD_NODE_ANY)) ? ctx_node : NULL;
+    r = lys_find_child_node(ctx_node ? ctx_node->module->ctx : ctx, sparent, NULL, pref, len, format, prefix_data, name,
+            name_len, is_output ? LYS_GETNEXT_OUTPUT : 0, is_xpath, &node, ext);
+    LY_CHECK_ERR_GOTO(r && (r != LY_ENOT), rc = r, cleanup);
 
     if (node) {
         *snode = node;
-    } else if (!mod) {
+    } else if (!(mod = lys_find_module(ctx_node ? ctx_node->module->ctx : ctx, ctx_node, pref, len, format, prefix_data))) {
         LOGVAL_PATH(ctx, cur_node, ctx_node, LYVE_XPATH, "Not found module prefix \"%.*s\" in path (prefix format %s).",
                 (int)len, pref, ly_format2str(format));
         rc = LY_ENOTFOUND;

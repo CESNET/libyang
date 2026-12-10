@@ -552,6 +552,7 @@ LY_ERR lys_find_child_node_ext(const struct ly_ctx *ctx, const struct lys_module
  * @param[in] name Node name.
  * @param[in] name_len Optional length of @p name, if not 0-terminated.
  * @param[in] options ORed [lys_getnext options](@ref sgetnextflags).
+ * @param[in] is_xpath Set if searching for nodes in an XPath expression.
  * @param[out] snode Found schema node.
  * @param[out] ext Optional ext instance of @p snode.
  * @return LY_SUCCESS on success;
@@ -560,7 +561,7 @@ LY_ERR lys_find_child_node_ext(const struct ly_ctx *ctx, const struct lys_module
  */
 LY_ERR lys_find_child_node(const struct ly_ctx *ctx, const struct lysc_node *parent, const struct lys_module *mod,
         const char *prefix, uint32_t prefix_len, LY_VALUE_FORMAT format, void *prefix_data, const char *name,
-        uint32_t name_len, uint32_t options, const struct lysc_node **snode, struct lysc_ext_instance **ext);
+        uint32_t name_len, uint32_t options, ly_bool is_xpath, const struct lysc_node **snode, struct lysc_ext_instance **ext);
 
 /**
  * @brief When the module comes from YIN format, the argument name is unknown because of missing extension definition

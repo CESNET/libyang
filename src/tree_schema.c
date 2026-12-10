@@ -543,7 +543,7 @@ lys_find_child_node_ext(const struct ly_ctx *ctx, const struct lys_module *mod, 
 LY_ERR
 lys_find_child_node(const struct ly_ctx *ctx, const struct lysc_node *parent, const struct lys_module *mod,
         const char *prefix, uint32_t prefix_len, LY_VALUE_FORMAT format, void *prefix_data, const char *name,
-        uint32_t name_len, uint32_t options, const struct lysc_node **snode, struct lysc_ext_instance **ext)
+        uint32_t name_len, uint32_t options, ly_bool is_xpath, const struct lysc_node **snode, struct lysc_ext_instance **ext)
 {
     LY_ERR rc = LY_SUCCESS;
     const struct lysc_node *node;
@@ -594,7 +594,7 @@ lys_find_child_node(const struct ly_ctx *ctx, const struct lysc_node *parent, co
 
     /* look for an ext instance node */
     rc = lys_find_child_node_ext(ctx, mod, NULL, parent, prefix, prefix_len, format, prefix_data, name, name_len,
-            0, snode, ext);
+            is_xpath, snode, ext);
 
     if ((rc == LY_ENOT) && !parent && mod) {
         /* it may still be a foreign top-level choice augment */
@@ -648,7 +648,8 @@ lys_find_child(const struct ly_ctx *ctx, const struct lysc_node *parent, const s
         name_len = strlen(name);
     }
 
-    lys_find_child_node(ctx, parent, mod, mod_name, mod_len, LY_VALUE_JSON, NULL, name, name_len, options, &snode, NULL);
+    lys_find_child_node(ctx, parent, mod, mod_name, mod_len, LY_VALUE_JSON, NULL, name, name_len, options, 0, &snode,
+            NULL);
     return snode;
 }
 
