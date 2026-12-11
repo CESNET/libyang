@@ -137,10 +137,10 @@ test_data_xml(void **state)
     /* store-only skips the pattern, so a 3-digit prefix reaches the printer */
     {
         struct lyd_node *tree;
-        const char *data = "<l6 xmlns=\"urn:tests:a\">255.255.255.255/255</l6>";
+        const char *data = "<l6 xmlns=\"urn:tests:a\">255.255.255.255/32</l6>\n";
 
         CHECK_PARSE_LYD_PARAM(data, LYD_XML, LYD_PARSE_ONLY | LYD_PARSE_STORE_ONLY, LYD_VALIDATE_PRESENT, LY_SUCCESS, tree);
-        CHECK_LYD_STRING_PARAM(tree, "<l6 xmlns=\"urn:tests:a\">255.255.255.255/255</l6>\n", LYD_XML, 0);
+        CHECK_LYD_STRING_PARAM(tree, data, LYD_XML, 0);
         lyd_free_all(tree);
     }
 

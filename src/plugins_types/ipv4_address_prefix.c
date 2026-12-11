@@ -74,9 +74,19 @@ ipv4prefix_str2ip(const char *value, uint32_t value_len, struct in_addr *addr, u
     const char *pref_str;
     char *mask_str = NULL;
 
-    /* it passed the pattern validation */
+    /* validate separator and prefix length even under LYPLG_TYPE_STORE_ONLY */
     pref_str = ly_strnchr(value, '/', value_len);
-    ly_strntou8(pref_str + 1, value_len - (pref_str + 1 - value), prefix);
+    if (!pref_str || (pref_str == value) || (pref_str + 1 >= value + value_len)) {
+        ret = ly_err_new(err, LY_EVALID, LYVE_DATA, NULL, NULL,
+                "Invalid IPv4 prefix value \"%.*s\".", (int)value_len, value);
+        goto cleanup;
+    }
+    ret = ly_strntou8(pref_str + 1, value_len - (pref_str + 1 - value), prefix);
+    if (ret || (*prefix > 32)) {
+        ret = ly_err_new(err, LY_EVALID, LYVE_DATA, NULL, NULL,
+                "Invalid IPv4 prefix length in \"%.*s\".", (int)value_len, value);
+        goto cleanup;
+    }
 
     /* get just the network prefix */
     mask_str = strndup(value, pref_str - value);
