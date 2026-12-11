@@ -1528,7 +1528,7 @@ schema_mount_compiled_print(const struct lysc_ext_instance *orig_ext, struct lys
             strcpy(sm_data->shared->schemas[i].mount_point, orig_sm_data->shared->schemas[i].mount_point);
 
             /* content_id */
-            lyplg_ext_compiled_print_alloc(strlen(sm_data->shared->schemas[i].content_id) + 1, pc,
+            lyplg_ext_compiled_print_alloc(strlen(orig_sm_data->shared->schemas[i].content_id) + 1, pc,
                     (void **)&sm_data->shared->schemas[i].content_id);
             strcpy(sm_data->shared->schemas[i].content_id, orig_sm_data->shared->schemas[i].content_id);
         }
