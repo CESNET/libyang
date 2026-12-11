@@ -45,6 +45,16 @@ static void lyplg_type_free_bits(const struct ly_ctx *ctx, struct lyd_value *val
 #define BITS_LAST_BIT_POSITION(type_bits) ((type_bits)->bits[LYA_COUNT((type_bits)->bits) - 1].position)
 
 /**
+ * @brief Get the size of a bitmap in bits, the last position may be UINT32_MAX so it does not fit into 32 bits.
+ */
+#define BITS_SIZE_BITS(type_bits) ((uint64_t)BITS_LAST_BIT_POSITION(type_bits) + 1)
+
+/**
+ * @brief Get the size of a bitmap in bytes.
+ */
+#define BITS_BITMAP_SIZE(type_bits) (BITS_LAST_BIT_POSITION(type_bits) / 8 + 1)
+
+/**
  * @brief Get a specific byte in a bitmap.
  */
 #ifdef IS_BIG_ENDIAN
@@ -53,14 +63,18 @@ static void lyplg_type_free_bits(const struct ly_ctx *ctx, struct lyd_value *val
 # define BITS_BITMAP_BYTE(bitmap, size, idx) (bitmap + idx)
 #endif
 
-LIBYANG_API_DEF ly_bool
-lyplg_type_bits_is_bit_set(const char *bitmap, uint32_t size_bits, uint32_t bit_position)
+/**
+ * @brief Check whether a bit at a specific position is set.
+ *
+ * @param[in] bitmap Bitmap to read from.
+ * @param[in] size Size of @p bitmap in bytes.
+ * @param[in] bit_position Bit position to check.
+ * @return Whether the bit is set.
+ */
+static ly_bool
+bits_bit_is_set(const char *bitmap, uint32_t size, uint32_t bit_position)
 {
     char bitmask;
-    uint32_t size;
-
-    /* get size in bytes */
-    size = size_bits / 8 + ((size_bits % 8) ? 1 : 0);
 
     /* find the byte with our bit */
     (void)size;
@@ -78,21 +92,23 @@ lyplg_type_bits_is_bit_set(const char *bitmap, uint32_t size_bits, uint32_t bit_
     return 0;
 }
 
+LIBYANG_API_DEF ly_bool
+lyplg_type_bits_is_bit_set(const char *bitmap, uint32_t size_bits, uint32_t bit_position)
+{
+    return bits_bit_is_set(bitmap, LYPLG_BITS2BYTES(size_bits), bit_position);
+}
+
 /**
  * @brief Set bit at a specific position.
  *
  * @param[in,out] bitmap Bitmap to modify.
- * @param[in] size_bits Size of @p bitmap in bits.
+ * @param[in] size Size of @p bitmap in bytes.
  * @param[in] bit_position Bit position to set.
  */
 static void
-bits_bit_set(char *bitmap, uint32_t size_bits, uint32_t bit_position)
+bits_bit_set(char *bitmap, uint32_t size, uint32_t bit_position)
 {
     char bitmask;
-    uint32_t size;
-
-    /* get size in bytes */
-    size = size_bits / 8 + ((size_bits % 8) ? 1 : 0);
 
     /* find the byte with our bit */
     (void)size;
@@ -114,7 +130,7 @@ lyplg_type_lyb_size_bits(const struct lysc_type *type, enum lyplg_lyb_size_type 
 
     /* position of the last bit, positions start at 0, add 1 */
     *size_type = LYPLG_LYB_SIZE_FIXED_BITS;
-    *fixed_size_bits = BITS_LAST_BIT_POSITION(type_bits) + 1;
+    *fixed_size_bits = BITS_SIZE_BITS(type_bits);
 }
 
 /**
@@ -166,12 +182,12 @@ bits_str2bitmap(const char *value, uint32_t value_len, struct lysc_type_bits *ty
         }
 
         /* check for duplication */
-        if (lyplg_type_bits_is_bit_set(bitmap, BITS_LAST_BIT_POSITION(type) + 1, type->bits[u].position)) {
+        if (bits_bit_is_set(bitmap, BITS_BITMAP_SIZE(type), type->bits[u].position)) {
             return ly_err_new(err, LY_EVALID, LYVE_DATA, NULL, NULL, "Duplicate bit \"%s\".", type->bits[u].name);
         }
 
         /* set the bit */
-        bits_bit_set(bitmap, BITS_LAST_BIT_POSITION(type) + 1, type->bits[u].position);
+        bits_bit_set(bitmap, BITS_BITMAP_SIZE(type), type->bits[u].position);
     }
 
     return LY_SUCCESS;
@@ -226,12 +242,17 @@ bits_bitmap2items(const char *bitmap, struct lysc_type_bits *type, struct lysc_t
     uint8_t bitmask;
     const uint8_t *byte;
 
-    bitmap_size = LYPLG_BITS2BYTES(BITS_LAST_BIT_POSITION(type) + 1);
+    bitmap_size = BITS_BITMAP_SIZE(type);
 
-    bit_pos = 0;
     for (i = 0; i < bitmap_size; ++i) {
-        /* check this byte (but not necessarily all bits in the last byte) */
         byte = (uint8_t *)BITS_BITMAP_BYTE(bitmap, bitmap_size, i);
+        if (!*byte) {
+            /* no bits set, bitmaps of high bit positions are mostly zero */
+            continue;
+        }
+
+        /* check this byte (but not necessarily all bits in the last byte) */
+        bit_pos = i * 8;
         for (bitmask = 1; bitmask; bitmask <<= 1) {
             if (*byte & bitmask) {
                 /* add this bit */
@@ -300,7 +321,7 @@ lyplg_type_store_bits(const struct ly_ctx *ctx, const struct lysc_type *type, co
 
     /* check value length */
     ret = lyplg_type_check_value_size("bits", format, value_size_bits, LYPLG_LYB_SIZE_FIXED_BITS,
-            BITS_LAST_BIT_POSITION(type_bits) + 1, &value_size, err);
+            BITS_SIZE_BITS(type_bits), &value_size, err);
     LY_CHECK_GOTO(ret, cleanup);
 
     if (format == LY_VALUE_LYB) {
@@ -327,7 +348,7 @@ lyplg_type_store_bits(const struct ly_ctx *ctx, const struct lysc_type *type, co
     LY_CHECK_GOTO(ret, cleanup);
 
     /* allocate the bitmap */
-    val->bitmap = calloc(1, LYPLG_BITS2BYTES(BITS_LAST_BIT_POSITION(type_bits) + 1));
+    val->bitmap = calloc(1, BITS_BITMAP_SIZE(type_bits));
     LY_CHECK_ERR_GOTO(!val->bitmap, ret = ly_err_new_no_mem(err), cleanup);
 
     /* fill the bitmap */
@@ -370,7 +391,7 @@ lyplg_type_compare_bits(const struct ly_ctx *UNUSED(ctx), const struct lyd_value
     LYD_VALUE_GET(val1, v1);
     LYD_VALUE_GET(val2, v2);
 
-    bitmap_size = LYPLG_BITS2BYTES(BITS_LAST_BIT_POSITION((struct lysc_type_bits *)val1->realtype) + 1);
+    bitmap_size = BITS_BITMAP_SIZE((struct lysc_type_bits *)val1->realtype);
 
     if (memcmp(v1->bitmap, v2->bitmap, bitmap_size)) {
         return LY_ENOT;
@@ -387,7 +408,7 @@ lyplg_type_sort_bits(const struct ly_ctx *UNUSED(ctx), const struct lyd_value *v
     LYD_VALUE_GET(val1, v1);
     LYD_VALUE_GET(val2, v2);
 
-    bitmap_size = LYPLG_BITS2BYTES(BITS_LAST_BIT_POSITION((struct lysc_type_bits *)val1->realtype) + 1);
+    bitmap_size = BITS_BITMAP_SIZE((struct lysc_type_bits *)val1->realtype);
 
     return memcmp(v1->data, v2->data, bitmap_size);
 }
@@ -404,7 +425,7 @@ lyplg_type_print_bits(const struct ly_ctx *ctx, const struct lyd_value *value, L
     if (format == LY_VALUE_LYB) {
         *dynamic = 0;
         if (value_len_bits) {
-            *value_len_bits = BITS_LAST_BIT_POSITION((struct lysc_type_bits *)value->realtype) + 1;
+            *value_len_bits = BITS_SIZE_BITS((struct lysc_type_bits *)value->realtype);
         }
         return val->bitmap;
     }
@@ -443,7 +464,7 @@ lyplg_type_dup_bits(const struct ly_ctx *ctx, const struct lyd_value *original, 
 
     memset(dup, 0, sizeof *dup);
 
-    bitmap_size = LYPLG_BITS2BYTES(BITS_LAST_BIT_POSITION((struct lysc_type_bits *)original->realtype) + 1);
+    bitmap_size = BITS_BITMAP_SIZE((struct lysc_type_bits *)original->realtype);
 
     /* optional canonical value */
     ret = lydict_insert(ctx, original->_canonical, 0, &dup->_canonical);
