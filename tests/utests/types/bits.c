@@ -636,6 +636,16 @@ test_data_xml(void **state)
     CHECK_LYD_NODE_TERM((struct lyd_node_term *)tree, 0, 0, 0, 0, 1, BITS, "");
     lyd_free_all(tree);
 
+    /* the highest bit position */
+    schema = MODULE_CREATE_YANG("T1", "leaf port {type bits {"
+            "  bit zero {position 0;} bit last {position 4294967295;}}}");
+    UTEST_ADD_MODULE(schema, LYS_IN_YANG, NULL, NULL);
+
+    TEST_SUCCESS_XML("T1", "last zero", BITS, "zero last", "zero", "last");
+    TEST_SUCCESS_XML("T1", "last", BITS, "last", "last");
+
+    TEST_ERROR_XML("T1", "last last");
+    CHECK_LOG_CTX("Duplicate bit \"last\".", "/T1:port", 1);
 }
 
 static void
