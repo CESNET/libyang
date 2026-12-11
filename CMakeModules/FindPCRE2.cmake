@@ -5,6 +5,7 @@
 # PCRE2_LIBRARIES       - List of libraries when using pcre2.
 # PCRE2_FOUND           - True if pcre2 found.
 # PCRE2_LY_MOCK         - Defined if found pcre2 is actually the LY mock version
+# LibYANG::pcre2        - Imported target of the library
 include(FindPackageHandleStandardArgs)
 
 if(PCRE2_LIBRARIES AND PCRE2_INCLUDE_DIRS)
@@ -68,10 +69,17 @@ else()
 
     set(PCRE2_INCLUDE_DIRS ${PCRE2_INCLUDE_DIR})
     set(PCRE2_LIBRARIES ${PCRE2_LIBRARY})
-    mark_as_advanced(PCRE2_INCLUDE_DIRS PCRE2_LIBRARIES)
+    mark_as_advanced(PCRE2_INCLUDE_DIR PCRE2_LIBRARY)
 
     # Handle the QUIETLY and REQUIRED arguments and set PCRE2_FOUND to TRUE if all listed variables are TRUE.
     find_package_handle_standard_args(PCRE2 FOUND_VAR PCRE2_FOUND
         REQUIRED_VARS PCRE2_LIBRARY PCRE2_INCLUDE_DIR
         VERSION_VAR PCRE2_VERSION)
+endif()
+
+if(PCRE2_FOUND AND NOT TARGET LibYANG::pcre2)
+    add_library(LibYANG::pcre2 UNKNOWN IMPORTED)
+    set_target_properties(LibYANG::pcre2 PROPERTIES
+        IMPORTED_LOCATION "${PCRE2_LIBRARIES}"
+        INTERFACE_INCLUDE_DIRECTORIES "${PCRE2_INCLUDE_DIRS}")
 endif()

@@ -2,6 +2,11 @@ if(NOT YANGUPDATE_PLUGINS_DIR)
     message(STATUS "yangupdate disabled - requires YANGUPDATE_PLUGINS_DIR to be set")
     return()
 endif()
+if(CMAKE_VERSION VERSION_LESS 3.15)
+    # the objects of a non-object library are available since CMake 3.15
+    message(STATUS "yangupdate disabled - requires CMake 3.15")
+    return()
+endif()
 
 # get all the plugin files
 file(GLOB_RECURSE plg_files LIST_DIRECTORIES false CONFIGURE_DEPENDS "${YANGUPDATE_PLUGINS_DIR}/*.c")
@@ -23,7 +28,7 @@ endforeach()
 file(WRITE ${CMAKE_CURRENT_BINARY_DIR}/yang_update_plugins.h "#ifndef LY_YANG_UPDATE_PLUGINS_H_\n#define LY_YANG_UPDATE_PLUGINS_H_\n\n#include \"yang_update_plugins.h\"\n\n${plugins_h_extern}\nstruct lyu_plg *lyu_plugins[] = {\n${plugins_h_structs}};\n\n#endif\n")
 
 # sources
-set(lib_src
+set(updatesrc
     yang_update.c
     ${plg_files})
 
@@ -40,12 +45,12 @@ else()
     set(LIB_NAME yang_update)
 endif()
 
-# yang update library
-add_library(${LIB_NAME} STATIC ${lib_src})
+# yang update library, uses also internal libyang functions
+add_library(${LIB_NAME} STATIC ${updatesrc} $<TARGET_OBJECTS:yang>)
 target_compile_definitions(${LIB_NAME} PUBLIC LIBYANG_BUILD)
 target_include_directories(${LIB_NAME} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_BINARY_DIR} ${PROJECT_BINARY_DIR})
-get_target_property(yang_linked_libraries yang LINK_LIBRARIES)
-target_link_libraries(${LIB_NAME} $<TARGET_OBJECTS:yang> ${yang_linked_libraries}) # uses internal functions
+get_target_property(LY_LINKED_LIBRARIES yang LINK_LIBRARIES)
+target_link_libraries(${LIB_NAME} ${LY_LINKED_LIBRARIES})
 
 if(NOT YANGUPDATE_TEST_LIB)
     # yangupdate
