@@ -125,7 +125,8 @@ LIBYANG_API_DECL LY_OUT_TYPE ly_out_type(const struct ly_out *out);
  * instead of appending.
  *
  * Note that in case the underlying output is not seekable (stream referring a pipe/FIFO/socket or the callback output type),
- * nothing actually happens despite the function succeeds. Also note that the medium is not returned to the state it was when
+ * nothing actually happens to the output medium despite the function succeeds, only the total number of printed bytes
+ * (::ly_out_printed_total()) is still reset. Also note that the medium is not returned to the state it was when
  * the handler was created. For example, file is seeked into the offset zero and truncated, the content from the time it was opened with
  * ::ly_out_new_file() is not restored.
  *
@@ -303,7 +304,8 @@ LIBYANG_API_DECL LY_ERR ly_write(struct ly_out *out, const char *buf, size_t len
 LIBYANG_API_DECL size_t ly_out_printed(const struct ly_out *out);
 
 /**
- * @brief Get the total number of printed bytes of this out structure.
+ * @brief Get the total number of printed bytes of this out structure since creation, the last ::ly_out_reset(),
+ * or changing the output target.
  *
  * @param[in] out Out structure used.
  * @return Number of printed bytes.

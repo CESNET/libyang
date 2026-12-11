@@ -250,9 +250,16 @@ test_output_mem(void **UNUSED(state))
     assert_int_equal(LY_SUCCESS, ly_out_new_memory(&buf1, 0, &out));
     assert_int_equal(LY_OUT_MEMORY, ly_out_type(out));
     ly_write(out, "test", 4);
+    assert_int_equal(4, ly_out_printed_total(out));
     assert_ptr_equal(buf1, ly_out_memory(out, &buf2, 0));
+    assert_int_equal(0, ly_out_printed_total(out));
+    ly_write(out, "ab", 2);
+    assert_int_equal(2, ly_out_printed_total(out));
     assert_ptr_equal(buf2, ly_out_memory(out, NULL, 0));
+    assert_int_equal(2, ly_out_printed_total(out));
     assert_ptr_equal(buf2, ly_out_memory(out, &buf1, strlen(buf1)));
+    assert_int_equal(0, ly_out_printed_total(out));
+    free(buf2);
     ly_out_free(out, NULL, 0);
 
     assert_int_equal(LY_SUCCESS, ly_out_new_memory(&buf1, strlen(buf1), &out));
@@ -263,10 +270,13 @@ test_output_mem(void **UNUSED(state))
     assert_int_equal(LY_SUCCESS, ly_out_new_memory(&buf1, 0, &out));
     assert_int_equal(LY_SUCCESS, ly_print(out, "test %s", "print"));
     assert_int_equal(10, ly_out_printed(out));
+    assert_int_equal(10, ly_out_printed_total(out));
     assert_string_equal("test print", buf1);
     assert_int_equal(LY_SUCCESS, ly_out_reset(out));
+    assert_int_equal(0, ly_out_printed_total(out));
     assert_int_equal(LY_SUCCESS, ly_write(out, "rewrite", 8));
     assert_int_equal(8, ly_out_printed(out));
+    assert_int_equal(8, ly_out_printed_total(out));
     assert_string_equal("rewrite", buf1);
     ly_out_free(out, NULL, 1);
 }
@@ -284,9 +294,16 @@ test_output_fd(void **UNUSED(state))
     /* manipulate with the handler */
     assert_int_equal(LY_SUCCESS, ly_out_new_fd(fd1, &out));
     assert_int_equal(LY_OUT_FD, ly_out_type(out));
+    assert_int_equal(LY_SUCCESS, ly_write(out, "test", 4));
+    assert_int_equal(4, ly_out_printed_total(out));
     assert_ptr_equal(fd1, ly_out_fd(out, fd2));
+    assert_int_equal(0, ly_out_printed_total(out));
+    assert_int_equal(LY_SUCCESS, ly_write(out, "ab", 2));
+    assert_int_equal(2, ly_out_printed_total(out));
     assert_ptr_equal(fd2, ly_out_fd(out, -1));
+    assert_int_equal(2, ly_out_printed_total(out));
     assert_ptr_equal(fd2, ly_out_fd(out, fd1));
+    assert_int_equal(0, ly_out_printed_total(out));
     ly_out_free(out, NULL, 0);
     assert_int_equal(0, close(fd2));
     assert_int_equal(LY_SUCCESS, ly_out_new_fd(fd1, &out));
@@ -301,6 +318,7 @@ test_output_fd(void **UNUSED(state))
     assert_int_equal(LY_SUCCESS, ly_out_new_fd(fd1, &out));
     assert_int_equal(LY_SUCCESS, ly_print(out, "test %s", "print"));
     assert_int_equal(10, ly_out_printed(out));
+    assert_int_equal(10, ly_out_printed_total(out));
     ly_print_flush(out);
     assert_int_equal(10, read(fd2, buf, 30));
     assert_string_equal("test print", buf);
@@ -308,9 +326,11 @@ test_output_fd(void **UNUSED(state))
     /* a value of errno left from before must not prevent truncating */
     errno = ESPIPE;
     assert_int_equal(LY_SUCCESS, ly_out_reset(out));
+    assert_int_equal(0, ly_out_printed_total(out));
 
     assert_int_equal(LY_SUCCESS, ly_write(out, "rewrite", 8));
     assert_int_equal(8, ly_out_printed(out));
+    assert_int_equal(8, ly_out_printed_total(out));
     ly_print_flush(out);
     assert_int_equal(8, read(fd2, buf, 30));
     assert_string_equal("rewrite", buf);
@@ -332,9 +352,16 @@ test_output_file(void **UNUSED(state))
     /* manipulate with the handler */
     assert_int_equal(LY_SUCCESS, ly_out_new_file(f1, &out));
     assert_int_equal(LY_OUT_FILE, ly_out_type(out));
+    assert_int_equal(LY_SUCCESS, ly_write(out, "test", 4));
+    assert_int_equal(4, ly_out_printed_total(out));
     assert_ptr_equal(f1, ly_out_file(out, f2));
+    assert_int_equal(0, ly_out_printed_total(out));
+    assert_int_equal(LY_SUCCESS, ly_write(out, "ab", 2));
+    assert_int_equal(2, ly_out_printed_total(out));
     assert_ptr_equal(f2, ly_out_file(out, NULL));
+    assert_int_equal(2, ly_out_printed_total(out));
     assert_ptr_equal(f2, ly_out_file(out, f1));
+    assert_int_equal(0, ly_out_printed_total(out));
     ly_out_free(out, NULL, 0);
     assert_int_equal(0, fclose(f2));
     assert_int_equal(LY_SUCCESS, ly_out_new_file(f1, &out));
@@ -347,6 +374,7 @@ test_output_file(void **UNUSED(state))
     assert_int_equal(LY_SUCCESS, ly_out_new_file(f1, &out));
     assert_int_equal(LY_SUCCESS, ly_print(out, "test %s", "print"));
     assert_int_equal(10, ly_out_printed(out));
+    assert_int_equal(10, ly_out_printed_total(out));
     ly_print_flush(out);
     assert_non_null(fgets(buf, 31, f2));
     assert_string_equal("test print", buf);
@@ -354,9 +382,11 @@ test_output_file(void **UNUSED(state))
     /* a value of errno left from before must not prevent truncating */
     errno = ESPIPE;
     assert_int_equal(LY_SUCCESS, ly_out_reset(out));
+    assert_int_equal(0, ly_out_printed_total(out));
 
     assert_int_equal(LY_SUCCESS, ly_write(out, "rewrite", 8));
     assert_int_equal(8, ly_out_printed(out));
+    assert_int_equal(8, ly_out_printed_total(out));
     ly_print_flush(out);
     assert_non_null(fgets(buf, 31, f2));
     assert_string_equal("rewrite", buf);
@@ -387,9 +417,18 @@ test_output_filepath(void **UNUSED(state))
     /* manipulate with the handler */
     assert_int_equal(LY_SUCCESS, ly_out_new_filepath(fp1, &out));
     assert_int_equal(LY_OUT_FILEPATH, ly_out_type(out));
+    assert_int_equal(LY_SUCCESS, ly_write(out, "test", 4));
+    assert_int_equal(4, ly_out_printed_total(out));
     assert_ptr_equal(NULL, ly_out_filepath(out, fp2));
+    assert_int_equal(0, ly_out_printed_total(out));
+    assert_int_equal(LY_SUCCESS, ly_write(out, "ab", 2));
+    assert_int_equal(2, ly_out_printed_total(out));
     assert_string_equal(fp2, ly_out_filepath(out, NULL));
+    assert_int_equal(2, ly_out_printed_total(out));
+    assert_ptr_equal(((void *)-1), ly_out_filepath(out, "/nonexistent_dir_libyang_test/out"));
+    assert_int_equal(2, ly_out_printed_total(out));
     assert_ptr_equal(NULL, ly_out_filepath(out, fp1));
+    assert_int_equal(0, ly_out_printed_total(out));
     ly_out_free(out, NULL, 0);
     assert_int_equal(LY_SUCCESS, ly_out_new_filepath(fp1, &out));
     ly_out_free(out, NULL, 1);
@@ -400,14 +439,17 @@ test_output_filepath(void **UNUSED(state))
     assert_int_equal(LY_SUCCESS, ly_out_new_filepath(fp1, &out));
     assert_int_equal(LY_SUCCESS, ly_print(out, "test %s", "print"));
     assert_int_equal(10, ly_out_printed(out));
+    assert_int_equal(10, ly_out_printed_total(out));
     ly_print_flush(out);
     assert_non_null(fgets(buf, 31, f1));
     assert_string_equal("test print", buf);
     assert_int_equal(0, fseek(f1, 0, SEEK_SET));
     assert_int_equal(LY_SUCCESS, ly_out_reset(out));
+    assert_int_equal(0, ly_out_printed_total(out));
 
     assert_int_equal(LY_SUCCESS, ly_write(out, "rewrite", 8));
     assert_int_equal(8, ly_out_printed(out));
+    assert_int_equal(8, ly_out_printed_total(out));
     ly_print_flush(out);
     assert_non_null(fgets(buf, 31, f1));
     assert_string_equal("rewrite", buf);
@@ -418,8 +460,11 @@ test_output_filepath(void **UNUSED(state))
     /* data written before changing to the same file are not left in the file after the new data */
     assert_int_equal(LY_SUCCESS, ly_out_new_filepath(fp1, &out));
     assert_int_equal(LY_SUCCESS, ly_write(out, "previous data", 13));
+    assert_int_equal(13, ly_out_printed_total(out));
     assert_ptr_equal(NULL, ly_out_filepath(out, fp1));
+    assert_int_equal(0, ly_out_printed_total(out));
     assert_int_equal(LY_SUCCESS, ly_write(out, "new", 3));
+    assert_int_equal(3, ly_out_printed_total(out));
     ly_print_flush(out);
     assert_non_null(f1 = fopen(fp1, "rb"));
     memset(buf, 0, sizeof buf);
@@ -454,10 +499,17 @@ test_output_clb(void **UNUSED(state))
     /* manipulate with the handler */
     assert_int_equal(LY_SUCCESS, ly_out_new_clb(write_clb, (void *)(intptr_t)fd1, &out));
     assert_int_equal(LY_OUT_CALLBACK, ly_out_type(out));
+    assert_int_equal(LY_SUCCESS, ly_write(out, "test", 4));
+    assert_int_equal(4, ly_out_printed_total(out));
+    assert_ptr_equal(write_clb, ly_out_clb(out, NULL));
+    assert_int_equal(4, ly_out_printed_total(out));
     assert_ptr_equal(fd1, ly_out_clb_arg(out, (void *)(intptr_t)fd2));
     assert_ptr_equal(fd2, ly_out_clb_arg(out, NULL));
     assert_ptr_equal(fd2, ly_out_clb_arg(out, (void *)(intptr_t)fd1));
     assert_ptr_equal(write_clb, ly_out_clb(out, write_clb));
+    assert_int_equal(0, ly_out_printed_total(out));
+    assert_int_equal(LY_SUCCESS, ly_write(out, "ab", 2));
+    assert_int_equal(2, ly_out_printed_total(out));
     ly_out_free(out, NULL, 0);
     assert_int_equal(0, close(fd2));
     assert_int_equal(LY_SUCCESS, ly_out_new_clb(write_clb, (void *)(intptr_t)fd1, &out));
@@ -472,8 +524,13 @@ test_output_clb(void **UNUSED(state))
     assert_int_equal(LY_SUCCESS, ly_out_new_clb(write_clb, (void *)(intptr_t)fd1, &out));
     assert_int_equal(LY_SUCCESS, ly_print(out, "test %s", "print"));
     assert_int_equal(10, ly_out_printed(out));
+    assert_int_equal(10, ly_out_printed_total(out));
     assert_int_equal(10, read(fd2, buf, 30));
     assert_string_equal("test print", buf);
+    assert_int_equal(LY_SUCCESS, ly_out_reset(out));
+    assert_int_equal(0, ly_out_printed_total(out));
+    assert_int_equal(LY_SUCCESS, ly_write(out, "abc", 3));
+    assert_int_equal(3, ly_out_printed_total(out));
 
     close(fd2);
     ly_out_free(out, close_clb, 0);

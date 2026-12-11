@@ -143,6 +143,7 @@ ly_out_clb(struct ly_out *out, ly_write_clb writeclb)
 
     if (writeclb) {
         out->method.clb.func = writeclb;
+        out->printed = 0;
     }
 
     return prev_clb;
@@ -214,6 +215,7 @@ ly_out_fd(struct ly_out *out, int fd)
         } else { /* LY_OUT_FD */
             out->method.fd = fd;
         }
+        out->printed = 0;
     }
 
     return prev_fd;
@@ -244,6 +246,7 @@ ly_out_file(struct ly_out *out, FILE *f)
 
     if (f) {
         out->method.f = f;
+        out->printed = 0;
     }
 
     return prev_f;
@@ -332,7 +335,6 @@ ly_out_reset(struct ly_out *out)
         if (out->method.mem.buf && *out->method.mem.buf) {
             memset(*out->method.mem.buf, 0, out->method.mem.len);
         }
-        out->printed = 0;
         out->method.mem.len = 0;
         break;
     case LY_OUT_CALLBACK:
@@ -340,6 +342,7 @@ ly_out_reset(struct ly_out *out)
         break;
     }
 
+    out->printed = 0;
     return LY_SUCCESS;
 }
 
@@ -386,6 +389,7 @@ ly_out_filepath(struct ly_out *out, const char *filepath)
     fclose(f);
     free(out->method.fpath.filepath);
     out->method.fpath.filepath = strdup(filepath);
+    out->printed = 0;
 
     return NULL;
 }
