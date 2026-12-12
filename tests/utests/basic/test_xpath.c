@@ -1326,6 +1326,69 @@ test_number(void **state)
     lyd_free_siblings(tree);
 }
 
+static void
+test_rounding(void **state)
+{
+    const char *data = "<foo4 xmlns=\"urn:tests:a\">-2.5</foo4>";
+    struct lyd_node *tree;
+    ly_bool r;
+
+    /* we need some data */
+    assert_int_equal(LY_SUCCESS, lyd_parse_data_mem(UTEST_LYCTX, data, LYD_XML, LYD_PARSE_STRICT, LYD_VALIDATE_PRESENT, &tree));
+    assert_non_null(tree);
+
+    /* negative numbers are not rounded towards zero */
+    assert_int_equal(LY_SUCCESS, lyd_eval_xpath(tree, "floor(/a:foo4) = -3", &r));
+    assert_int_equal(r, 1);
+
+    assert_int_equal(LY_SUCCESS, lyd_eval_xpath(tree, "ceiling(/a:foo4) = -2", &r));
+    assert_int_equal(r, 1);
+
+    assert_int_equal(LY_SUCCESS, lyd_eval_xpath(tree, "floor(-0.5) = -1", &r));
+    assert_int_equal(r, 1);
+
+    assert_int_equal(LY_SUCCESS, lyd_eval_xpath(tree, "ceiling(-0.5) = 0", &r));
+    assert_int_equal(r, 1);
+
+    assert_int_equal(LY_SUCCESS, lyd_eval_xpath(tree, "round(-2.7) = -3", &r));
+    assert_int_equal(r, 1);
+
+    /* numbers that do not fit into an integer */
+    assert_int_equal(LY_SUCCESS, lyd_eval_xpath(tree, "ceiling(100000000000000000000) > 0", &r));
+    assert_int_equal(r, 1);
+
+    assert_int_equal(LY_SUCCESS, lyd_eval_xpath(tree, "floor(100000000000000000000) > 0", &r));
+    assert_int_equal(r, 1);
+
+    assert_int_equal(LY_SUCCESS, lyd_eval_xpath(tree, "string(100000000000000000000) = '100000000000000000000'", &r));
+    assert_int_equal(r, 1);
+
+    /* NaN and infinity */
+    assert_int_equal(LY_SUCCESS, lyd_eval_xpath(tree, "string(floor(number('x'))) = 'NaN'", &r));
+    assert_int_equal(r, 1);
+
+    assert_int_equal(LY_SUCCESS, lyd_eval_xpath(tree, "string(ceiling(number('x'))) = 'NaN'", &r));
+    assert_int_equal(r, 1);
+
+    assert_int_equal(LY_SUCCESS, lyd_eval_xpath(tree, "string(ceiling(1 div 0)) = 'Infinity'", &r));
+    assert_int_equal(r, 1);
+
+    assert_int_equal(LY_SUCCESS, lyd_eval_xpath(tree, "string(floor(-1 div 0)) = '-Infinity'", &r));
+    assert_int_equal(r, 1);
+
+    /* substring() positions out of the integer range */
+    assert_int_equal(LY_SUCCESS, lyd_eval_xpath(tree, "substring('abcdef', 2, 100000000000000000000) = 'bcdef'", &r));
+    assert_int_equal(r, 1);
+
+    assert_int_equal(LY_SUCCESS, lyd_eval_xpath(tree, "substring('abcdef', -42, 1 div 0) = 'abcdef'", &r));
+    assert_int_equal(r, 1);
+
+    assert_int_equal(LY_SUCCESS, lyd_eval_xpath(tree, "substring('abcdef', 100000000000000000000) = ''", &r));
+    assert_int_equal(r, 1);
+
+    lyd_free_siblings(tree);
+}
+
 int
 main(void)
 {
@@ -1346,6 +1409,7 @@ main(void)
         UTEST(test_mod, setup),
         UTEST(test_anydata, setup),
         UTEST(test_number, setup),
+        UTEST(test_rounding, setup),
     };
 
     return cmocka_run_group_tests(tests, NULL, NULL);

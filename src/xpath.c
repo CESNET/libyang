@@ -379,8 +379,8 @@ print_set_debug(struct lyxp_set *set)
             str = strdup("Infinity");
         } else if (isinf(set->val.num) && signbit(set->val.num)) {
             str = strdup("-Infinity");
-        } else if ((long long)set->val.num == set->val.num) {
-            if (asprintf(&str, "%lld", (long long)set->val.num) == -1) {
+        } else if (truncl(set->val.num) == set->val.num) {
+            if (asprintf(&str, "%.0Lf", set->val.num) == -1) {
                 str = NULL;
             }
         } else {
@@ -3784,11 +3784,7 @@ xpath_ceiling(struct lyxp_set **args, uint32_t UNUSED(arg_count), struct lyxp_se
 
     rc = lyxp_set_cast(args[0], LYXP_SET_NUMBER);
     LY_CHECK_RET(rc);
-    if ((long long)args[0]->val.num != args[0]->val.num) {
-        set_fill_number(set, ((long long)args[0]->val.num) + 1);
-    } else {
-        set_fill_number(set, args[0]->val.num);
-    }
+    set_fill_number(set, ceill(args[0]->val.num));
 
     return LY_SUCCESS;
 }
@@ -4409,9 +4405,7 @@ xpath_floor(struct lyxp_set **args, uint32_t UNUSED(arg_count), struct lyxp_set 
 
     rc = lyxp_set_cast(args[0], LYXP_SET_NUMBER);
     LY_CHECK_RET(rc);
-    if (isfinite(args[0]->val.num)) {
-        set_fill_number(set, (long long)args[0]->val.num);
-    }
+    set_fill_number(set, floorl(args[0]->val.num));
 
     return LY_SUCCESS;
 }
@@ -5211,8 +5205,7 @@ xpath_string_length(struct lyxp_set **args, uint32_t arg_count, struct lyxp_set 
 static LY_ERR
 xpath_substring(struct lyxp_set **args, uint32_t arg_count, struct lyxp_set *set, uint32_t options)
 {
-    int64_t start;
-    int32_t len;
+    long double start, len;
     uint32_t str_start, str_len, pos;
     struct lysc_node_leaf *sleaf;
     LY_ERR rc = LY_SUCCESS;
@@ -5253,27 +5246,15 @@ xpath_substring(struct lyxp_set **args, uint32_t arg_count, struct lyxp_set *set
     if (xpath_round(&args[1], 1, args[1], options)) {
         return -1;
     }
-    if (isfinite(args[1]->val.num)) {
-        start = args[1]->val.num - 1;
-    } else if (isinf(args[1]->val.num) && signbit(args[1]->val.num)) {
-        start = INT32_MIN;
-    } else {
-        start = INT32_MAX;
-    }
+    start = args[1]->val.num - 1;
 
     /* len */
     if (arg_count == 3) {
         rc = xpath_round(&args[2], 1, args[2], options);
         LY_CHECK_RET(rc);
-        if (isnan(args[2]->val.num) || signbit(args[2]->val.num)) {
-            len = 0;
-        } else if (isfinite(args[2]->val.num)) {
-            len = args[2]->val.num;
-        } else {
-            len = INT32_MAX;
-        }
+        len = args[2]->val.num;
     } else {
-        len = INT32_MAX;
+        len = INFINITY;
     }
 
     /* find matching character positions */
@@ -7724,7 +7705,7 @@ only_parse:
 
             /* number is a proximity position */
             if (set2.type == LYXP_SET_NUMBER) {
-                if ((long long)set2.val.num == orig_pos) {
+                if (truncl(set2.val.num) == (long double)orig_pos) {
                     set2.val.num = 1;
                 } else {
                     set2.val.num = 0;
@@ -10093,8 +10074,8 @@ lyxp_set_cast(struct lyxp_set *set, enum lyxp_set_type target)
             } else if (isinf(set->val.num) && signbit(set->val.num)) {
                 set->val.str = strdup("-Infinity");
                 LY_CHECK_ERR_RET(!set->val.str, LOGMEM(set->ctx), -1);
-            } else if ((long long)set->val.num == set->val.num) {
-                if (asprintf(&str, "%lld", (long long)set->val.num) == -1) {
+            } else if (truncl(set->val.num) == set->val.num) {
+                if (asprintf(&str, "%.0Lf", set->val.num) == -1) {
                     LOGMEM_RET(set->ctx);
                 }
                 set->val.str = str;
