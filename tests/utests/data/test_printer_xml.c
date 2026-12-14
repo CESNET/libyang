@@ -194,6 +194,51 @@ test_anydata(void **state)
 }
 
 static void
+test_opaq_names(void **state)
+{
+    struct lyd_node *tree;
+    char *str;
+    uint32_t i;
+    const char *bad[] = {
+        /* breaks out of the parent element and adds content */
+        "{\"types:any\":{\"x/></any><y\":\"\"}}",
+        "{\"types:any\":{\"a b\":\"1\"}}",
+        "{\"types:any\":{\"a>b\":\"1\"}}",
+        "{\"types:any\":{\"a=\\\"\":\"1\"}}",
+        "{\"types:any\":{\"1a\":\"1\"}}",
+        "{\"types:any\":{\"-a\":\"1\"}}",
+        "{\"types:any\":{\"a\\nb\":\"1\"}}",
+        "{\"types:any\":{\"types:a:b\":\"1\"}}",
+        /* nested */
+        "{\"types:any\":{\"ok\":{\"ok2\":[{\"a b\":\"1\"}]}}}",
+        /* attributes */
+        "{\"types:any\":{\"a\":\"1\",\"@a\":{\"x=\\\"1\\\" y\":\"2\"}}}",
+        "{\"types:any\":{\"a\":\"1\",\"@a\":{\"xmlns\":\"urn:other\"}}}"
+    };
+    const char *data;
+
+    for (i = 0; i < sizeof bad / sizeof *bad; ++i) {
+        assert_int_equal(LY_SUCCESS, lyd_parse_data_mem(UTEST_LYCTX, bad[i], LYD_JSON, LYD_PARSE_ONLY, 0, &tree));
+        assert_int_equal(LY_EVALID, lyd_print_mem(&str, tree, LYD_XML, LYD_PRINT_SHRINK | LYD_PRINT_SIBLINGS));
+        /* whatever was printed before the invalid name is not checked */
+        free(str);
+        UTEST_LOG_CTX_CLEAN;
+
+        /* JSON can express any name */
+        assert_int_equal(LY_SUCCESS, lyd_print_mem(&str, tree, LYD_JSON, LYD_PRINT_SHRINK | LYD_PRINT_SIBLINGS));
+        free(str);
+        lyd_free_all(tree);
+    }
+
+    /* valid names are still printed */
+    data = "{\"types:any\":{\"_a.b-1\":\"1\",\"\xc3\xa9t\xc3\xa9\":\"2\"}}";
+    assert_int_equal(LY_SUCCESS, lyd_parse_data_mem(UTEST_LYCTX, data, LYD_JSON, LYD_PARSE_ONLY, 0, &tree));
+    CHECK_LYD_STRING(tree, LYD_PRINT_SHRINK | LYD_PRINT_SIBLINGS,
+            "<any xmlns=\"urn:tests:types\"><_a.b-1>1</_a.b-1><\xc3\xa9t\xc3\xa9>2</\xc3\xa9t\xc3\xa9></any>");
+    lyd_free_all(tree);
+}
+
+static void
 test_defaults(void **state)
 {
     struct lyd_node *tree;
@@ -345,6 +390,7 @@ main(void)
 {
     const struct CMUnitTest tests[] = {
         UTEST(test_anydata, setup),
+        UTEST(test_opaq_names, setup),
         UTEST(test_defaults, setup),
     };
 
