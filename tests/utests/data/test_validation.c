@@ -731,6 +731,58 @@ test_unique_nested(void **state)
             "/d:lt2[k='val3']", 0, "data-not-unique");
 }
 
+/* node name of 1023 characters, the exact capacity of the unique error message buffer */
+#define LONG_NAME_1 "l"
+#define LONG_NAME_2 LONG_NAME_1 LONG_NAME_1
+#define LONG_NAME_4 LONG_NAME_2 LONG_NAME_2
+#define LONG_NAME_8 LONG_NAME_4 LONG_NAME_4
+#define LONG_NAME_16 LONG_NAME_8 LONG_NAME_8
+#define LONG_NAME_32 LONG_NAME_16 LONG_NAME_16
+#define LONG_NAME_64 LONG_NAME_32 LONG_NAME_32
+#define LONG_NAME_128 LONG_NAME_64 LONG_NAME_64
+#define LONG_NAME_256 LONG_NAME_128 LONG_NAME_128
+#define LONG_NAME_512 LONG_NAME_256 LONG_NAME_256
+#define LONG_NAME LONG_NAME_512 LONG_NAME_256 LONG_NAME_128 LONG_NAME_64 LONG_NAME_32 LONG_NAME_16 \
+            LONG_NAME_8 LONG_NAME_4 LONG_NAME_2 LONG_NAME_1
+
+static void
+test_unique_long_name(void **state)
+{
+    struct lyd_node *tree;
+    const char *schema =
+            "module e {\n"
+            "    namespace urn:tests:e;\n"
+            "    prefix e;\n"
+            "    yang-version 1.1;\n"
+            "\n"
+            "    list lt {\n"
+            "        key \"k\";\n"
+            "        unique \"" LONG_NAME " l2\";\n"
+            "        leaf k {\n"
+            "            type string;\n"
+            "        }\n"
+            "        leaf " LONG_NAME " {\n"
+            "            type string;\n"
+            "        }\n"
+            "        leaf l2 {\n"
+            "            type string;\n"
+            "        }\n"
+            "    }\n"
+            "}";
+
+    UTEST_ADD_MODULE(schema, LYS_IN_YANG, NULL, NULL);
+
+    /* the first unique leaf fills the whole error message buffer, the separator of the second one must not be printed */
+    CHECK_PARSE_LYD_PARAM("{\n"
+            "    \"e:lt\": [\n"
+            "        {\"k\": \"val1\", \"" LONG_NAME "\": \"same\", \"l2\": \"same\"},\n"
+            "        {\"k\": \"val2\", \"" LONG_NAME "\": \"same\", \"l2\": \"same\"}\n"
+            "    ]\n"
+            "}", LYD_JSON, 0, LYD_VALIDATE_PRESENT, LY_EVALID, tree);
+    CHECK_LOG_CTX_APPTAG("Unique data leaf(s) \"" LONG_NAME "\" not satisfied in \"/e:lt[k='val1']\" and "
+            "\"/e:lt[k='val2']\".", "/e:lt[k='val2']", 0, "data-not-unique");
+}
+
 static void
 test_dup(void **state)
 {
@@ -1945,6 +1997,7 @@ main(void)
         UTEST(test_minmax),
         UTEST(test_unique),
         UTEST(test_unique_nested),
+        UTEST(test_unique_long_name),
         UTEST(test_dup),
         UTEST(test_defaults),
         UTEST(test_state),

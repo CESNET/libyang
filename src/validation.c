@@ -1447,6 +1447,11 @@ uniquecheck:
             ptr = uniq_str;
             LYA_FOR(slist->uniques[u], v) {
                 if (v) {
+                    if ((uniq_err_msg_size - (ptr - uniq_str)) < 3) {
+                        /* the separator and a path of at least 1 character would not fit */
+                        break;
+                    }
+
                     strcpy(ptr, " ");
                     ++ptr;
                 }
