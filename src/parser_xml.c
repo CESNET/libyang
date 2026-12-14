@@ -608,7 +608,7 @@ lydxml_subtree_get_snode(struct lyd_xml_ctx *lydctx, const struct lyd_node *pare
 
     /* generate error, check namespace */
     ns = lyxml_ns_get(&xmlctx->ns, prefix, prefix_len);
-    if (!ns && !(lydctx->int_opts & LYD_INTOPT_ANY)) {
+    if (!ns && !(lydctx->int_opts & LYD_INTOPT_ANY) && !(lydctx->parse_opts & LYD_PARSE_OPAQ)) {
         lydxml_log_namespace_err(xmlctx->ctx, parent, prefix, prefix_len, NULL, 0);
         return LY_EVALID;
     }
