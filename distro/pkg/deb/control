@@ -5,8 +5,7 @@ Maintainer: Ondřej Surý <ondrej@debian.org>
 Priority: optional
 Standards-Version: 4.5.0
 Build-Depends: cmake,
-               debhelper (>= 10),
-               libcmocka-dev <!nocheck>,
+               debhelper-compat (= 12),
                libpcre2-dev,
                libcbor-dev,
                libxxhash-dev

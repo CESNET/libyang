@@ -9,10 +9,11 @@ License: BSD
 BuildRequires:  cmake
 BuildRequires:  doxygen
 BuildRequires:  gcc
-BuildRequires:  cmake(cmocka) >= 1.0.1
+BuildRequires:  make
+BuildRequires:  pkgconfig(cmocka) >= 1.0.1
 BuildRequires:  pkgconfig(libpcre2-8) >= 10.21
-BuildRequires:  libcbor-devel
-BuildRequires:  xxhash-devel
+BuildRequires:  pkgconfig(libcbor)
+BuildRequires:  pkgconfig(libxxhash)
 
 Requires:       %{name}-modules%{?_isa} = %{version}-%{release}
 
