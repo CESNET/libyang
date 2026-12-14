@@ -14,6 +14,8 @@ BuildRequires:  pkgconfig(libpcre2-8) >= 10.21
 BuildRequires:  libcbor-devel
 BuildRequires:  xxhash-devel
 
+Requires:       %{name}-modules%{?_isa} = %{version}-%{release}
+
 %package modules
 Summary:    YANG modules for libyang
 
