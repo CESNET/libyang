@@ -10423,10 +10423,10 @@ lyxp_set_cast(struct lyxp_set *set, enum lyxp_set_type target)
             } else if ((set->val.num == 0) || (set->val.num == -0.0f)) {
                 set->val.str = strdup("0");
                 LY_CHECK_ERR_RET(!set->val.str, LOGMEM(set->ctx), -1);
-            } else if (isinf(set->val.num) && !signbit(set->val.num)) {
+            } else if (set->val.num == INFINITY) {
                 set->val.str = strdup("Infinity");
                 LY_CHECK_ERR_RET(!set->val.str, LOGMEM(set->ctx), -1);
-            } else if (isinf(set->val.num) && signbit(set->val.num)) {
+            } else if (set->val.num == -INFINITY) {
                 set->val.str = strdup("-Infinity");
                 LY_CHECK_ERR_RET(!set->val.str, LOGMEM(set->ctx), -1);
             } else if (truncl(set->val.num) == set->val.num) {
