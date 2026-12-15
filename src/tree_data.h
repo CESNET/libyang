@@ -72,7 +72,7 @@ struct rb_node;
  * - ::LYD_CTX to get libyang context from a data node.
  * - ::lyd_get_value()/::lyd_get_meta_value() to get canonical string value from a terminal node/metadata instance.
  * - ::LYD_TREE_DFS_BEGIN and ::LYD_TREE_DFS_END to traverse the data tree (depth-first).
- * - ::LY_LIST_FOR and ::LY_ARRAY_FOR as described on @ref howtoStructures page.
+ * - ::LY_LIST_FOR and ::LYA_FOR as described on @ref howtoStructures page.
  *
  * Instead of going through the data tree on your own, a specific data node can be also located using a wide set of
  * @b lyd_find_*() functions.
@@ -349,7 +349,7 @@ struct rb_node;
  * Note, that besides leafs and leaf-lists, the flag can appear also in containers, where it means that the container
  * holds only a default node(s) or it is implicitly added empty container (according to YANG 1.1 spec, all such containers are part of
  * the accessible data tree). When printing data trees, the presence of empty containers (despite they were added
- * explicitly or implicitly as part of accessible data tree) depends on ::LYD_PRINT_KEEPEMPTYCONT option.
+ * explicitly or implicitly as part of accessible data tree) depends on ::LYD_PRINT_EMPTY_CONT option.
  *
  * To get know if the particular leaf or leaf-list node contains default value (despite implicit or explicit), you can
  * use ::lyd_is_default() function.
@@ -679,9 +679,8 @@ struct lyd_value_union {
  * @brief Special lyd_value structure for built-in bits values.
  */
 struct lyd_value_bits {
-    char *bitmap;                           /**< bitmap of size ::lyplg_type_bits_bitmap_size(), if its value is
-                                                cast to an integer type of the corresponding size, can be used
-                                                directly as a bitmap */
+    char *bitmap;                           /**< bitmap of the set bits, use ::lyplg_type_bits_is_bit_set() to learn
+                                                what individual bits are set */
     struct lysc_type_bitenum_item **items;  /**< list of set pointers to the specification of the set
                                                 bits ([sized array](@ref sizedarrays)) */
 };
