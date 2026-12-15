@@ -1524,10 +1524,10 @@ lyd_val_uniq_list_equal(void *val1_p, void *val2_p, ly_bool UNUSED(mod), void *c
     struct lysc_node_leaf *uniq;
     struct lyd_node *diter, *first, *second;
     const char *val1, *val2, *canon1, *canon2;
-    char *path1, *path2, *uniq_str, *ptr;
+    char *path1, *path2, *uniq_str = NULL, *spath;
     LYA_COUNT_T u, v;
     struct lyd_val_uniq_arg *arg = cb_data;
-    const uint32_t uniq_err_msg_size = 1024;
+    uint32_t uniq_str_len = 0, new_len;
 
     assert(val1_p && val2_p);
 
@@ -1591,23 +1591,25 @@ uniquecheck:
             path1 = lyd_path(first, LYD_PATH_STD, NULL, 0);
             path2 = lyd_path(second, LYD_PATH_STD, NULL, 0);
 
-            /* use buffer to rebuild the unique string */
-            uniq_str = malloc(uniq_err_msg_size);
-            uniq_str[0] = '\0';
-            ptr = uniq_str;
             LYA_FOR(slist->uniques[u], v) {
-                if (v) {
-                    strcpy(ptr, " ");
-                    ++ptr;
-                }
-                ptr = lysc_path_until((struct lysc_node *)slist->uniques[u][v], &slist->node, LYSC_PATH_LOG,
-                        ptr, uniq_err_msg_size - (ptr - uniq_str));
-                if (!ptr) {
-                    /* path will be incomplete, whatever */
+                /* schema path of the next unique leaf */
+                spath = lysc_path_until((struct lysc_node *)slist->uniques[u][v], &slist->node, LYSC_PATH_LOG, NULL, 0);
+                if (!spath) {
+                    /* use what we printed, even NULL is fine, whatever */
                     break;
                 }
 
-                ptr += strlen(ptr);
+                /* append the next uniq leaf */
+                new_len = uniq_str_len + (v ? 1 : 0) + strlen(spath);
+                uniq_str = ly_realloc(uniq_str, new_len + 1);
+                if (!uniq_str) {
+                    free(spath);
+                    break;
+                }
+                snprintf(uniq_str + uniq_str_len, (new_len - uniq_str_len) + 1, "%s%s", v ? " " : "", spath);
+                uniq_str_len = new_len;
+
+                free(spath);
             }
             if (arg->val_opts & LYD_VALIDATE_OPERATIONAL) {
                 /* only a warning */
