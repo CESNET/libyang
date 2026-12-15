@@ -235,17 +235,9 @@ lydxml_attrs(struct lyxml_ctx *xmlctx, const struct lyd_node *lnode, struct lyd_
         LY_CHECK_GOTO(ret = lyxml_ctx_next(xmlctx), cleanup);
         assert(xmlctx->status == LYXML_ATTR_CONTENT);
 
-        /* handle special "xml" attribute prefix */
-        if ((prefix_len == 3) && !strncmp(prefix, "xml", 3)) {
-            name = prefix;
-            name_len += 1 + prefix_len;
-            prefix = NULL;
-            prefix_len = 0;
-        }
-
-        /* find namespace of the attribute, if any */
+        /* find namespace of the attribute (unless special "xml"), if any */
         ns = NULL;
-        if (prefix_len) {
+        if (prefix_len && ((prefix_len != 3) || strncmp("xml", prefix, 3))) {
             ns = lyxml_ns_get(&xmlctx->ns, prefix, prefix_len);
             if (!ns) {
                 lydxml_log_namespace_err(xmlctx->ctx, lnode, prefix, prefix_len, name, name_len);
