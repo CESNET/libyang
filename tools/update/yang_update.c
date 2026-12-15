@@ -180,7 +180,7 @@ yu_log_plg_err(const struct ly_ctx *ctx, LY_ERR err_code, const char *msg_start,
         const char *revision_old, const char *revision_new, const char **features)
 {
     char *feats_str = NULL, *msg = NULL;
-    const char *rev_type, *rev = NULL;
+    const char *rev_type = NULL, *rev = NULL;
     int r;
 
     assert(msg_start && mod_name && (!features || revision_old || revision_new));

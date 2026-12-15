@@ -1134,7 +1134,7 @@ lyxml_ctx_new(const struct ly_ctx *ctx, struct ly_in *in, struct lyxml_ctx **xml
 {
     LY_ERR ret = LY_SUCCESS;
     struct lyxml_ctx *xmlctx;
-    ly_bool closing;
+    ly_bool closing = 0;
 
     /* new context */
     xmlctx = calloc(1, sizeof *xmlctx);
@@ -1177,7 +1177,7 @@ LY_ERR
 lyxml_ctx_next(struct lyxml_ctx *xmlctx)
 {
     LY_ERR ret = LY_SUCCESS;
-    ly_bool closing;
+    ly_bool closing = 0;
     struct lyxml_elem *e;
 
     /* if the value was not used, free it */
@@ -1314,7 +1314,7 @@ lyxml_ctx_peek(struct lyxml_ctx *xmlctx, enum LYXML_PARSER_STATUS *next)
     LY_ERR ret = LY_SUCCESS;
     const char *prefix, *name, *prev_input;
     uint32_t prefix_len, name_len;
-    ly_bool closing;
+    ly_bool closing = 0;
 
     prev_input = xmlctx->in->current;
 
