@@ -213,7 +213,9 @@ test_opaq_names(void **state)
         "{\"types:any\":{\"ok\":{\"ok2\":[{\"a b\":\"1\"}]}}}",
         /* attributes */
         "{\"types:any\":{\"a\":\"1\",\"@a\":{\"x=\\\"1\\\" y\":\"2\"}}}",
-        "{\"types:any\":{\"a\":\"1\",\"@a\":{\"xmlns\":\"urn:other\"}}}"
+        "{\"types:any\":{\"a\":\"1\",\"@a\":{\"xmlns\":\"urn:other\"}}}",
+        /* attribute prefix, whatever the format it was parsed from */
+        "{\"types:any\":{\"a\":\"1\",\"@a\":{\"b c:x\":\"2\"}}}"
     };
     const char *data;
 

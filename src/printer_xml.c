@@ -342,12 +342,10 @@ xml_print_attr(struct xmlpr_ctx *pctx, const struct lyd_attr *attr)
             LOGERR(pctx->ctx, LY_EVALID, "Unable to print XML, \"xmlns\" cannot be an attribute name.");
             return LY_EVALID;
         }
-        if ((attr->format == LY_VALUE_XML) && attr->name.prefix) {
-            LY_CHECK_RET(xml_print_check_name(pctx->ctx, attr->name.prefix));
-        }
-
         pref = NULL;
         if (attr->name.prefix) {
+            LY_CHECK_RET(xml_print_check_name(pctx->ctx, attr->name.prefix));
+
             /* print attribute namespace */
             pref = xml_print_ns_opaq(pctx, attr->format, &attr->name, 0);
         }
