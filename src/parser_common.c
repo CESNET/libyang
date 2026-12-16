@@ -710,11 +710,33 @@ cleanup:
 }
 
 void
-lyd_parser_node_free(struct lyd_node **first_p, struct lyd_node **node)
+lyd_parser_node_free(struct lyd_node **first_p, struct lyd_node **node, struct ly_ht *node_when,
+        struct ly_ht *node_types)
 {
+    struct lyd_node *iter;
+
     if (*node && (*node)->schema && ((*node)->schema->flags & LYS_KEY)) {
-        /* no not free keys */
+        /* do not free keys */
         return;
+    }
+
+    if (node_when && node_when->used) {
+        /* remove node and nested nodes from node_when HT */
+        LYD_TREE_DFS_BEGIN(*node, iter) {
+            lyd_val_unres_ht_del_nocheck(iter, node_when);
+            LYD_TREE_DFS_END(*node, iter);
+        }
+    }
+
+    if (node_types && node_types->used) {
+        /* remove node and nested nodes from node_types HT */
+        LYD_TREE_DFS_BEGIN(*node, iter) {
+            if ((iter->schema->nodetype & LYD_NODE_TERM) &&
+                    LYSC_GET_TYPE_PLG(((struct lysc_node_leaf *)iter->schema)->type->plugin_ref)->validate_tree) {
+                lyd_val_unres_ht_del_nocheck(iter, node_types);
+            }
+            LYD_TREE_DFS_END(*node, iter);
+        }
     }
 
     if (first_p && *first_p && !(*first_p)->parent && (*first_p == *node)) {

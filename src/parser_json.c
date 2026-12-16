@@ -1552,7 +1552,7 @@ cleanup:
         if (parsed && node && ly_set_contains(parsed, node, &i)) {
             ly_set_rm_index(parsed, i, NULL);
         }
-        lyd_parser_node_free(first_p, &node);
+        lyd_parser_node_free(first_p, &node, lydctx->node_when, lydctx->node_types);
     }
     return rc;
 }
@@ -1712,7 +1712,7 @@ representation_error:
 
 cleanup:
     if (rc && (!(lydctx->val_opts & LYD_VALIDATE_MULTI_ERROR) || (rc != LY_EVALID))) {
-        lyd_parser_node_free(first_p, &node);
+        lyd_parser_node_free(first_p, &node, lydctx->node_when, lydctx->node_types);
     }
     return rc;
 }

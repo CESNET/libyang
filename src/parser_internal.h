@@ -584,8 +584,11 @@ LY_ERR lyd_parser_validate_new_implicit(struct lyd_ctx *lydctx, struct lyd_node 
  *
  * @param[in,out] first_p Pointer to the first sibling on a level.
  * @param[in,out] node Node to free, is zeroed.
+ * @param[in,out] node_when Optional HT with nodes with "when" conditions, may be removed from.
+ * @param[in,out] node_types Optional HT with unresolved type nodes, may be removed from.
  */
-void lyd_parser_node_free(struct lyd_node **first_p, struct lyd_node **node);
+void lyd_parser_node_free(struct lyd_node **first_p, struct lyd_node **node, struct ly_ht *node_when,
+        struct ly_ht *node_types);
 
 /**
  * @brief Insert a parsed node.

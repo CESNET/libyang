@@ -2179,6 +2179,36 @@ test_top_augment(void **state)
     lyd_free_siblings(tree);
 }
 
+static void
+test_unres_when_multierror(void **state)
+{
+    struct lyd_node *tree;
+    const char *schema =
+            "module m {\n"
+            "  yang-version 1.1;\n"
+            "  namespace \"urn:m\";\n"
+            "  prefix m;\n"
+            "\n"
+            "  list l {\n"
+            "    key \"k\";\n"
+            "    leaf k { type string; }\n"
+            "    container c {\n"
+            "      when \"../k = 'a'\";\n"
+            "      leaf x { type string; }\n"
+            "    }\n"
+            "  }\n"
+            "}\n";
+    const char *data =
+            "<l xmlns=\"urn:m\"><k>a</k></l>\n"
+            "<l xmlns=\"urn:m\"><c><x>1</x></c></l>\n";
+
+    UTEST_ADD_MODULE(schema, LYS_IN_YANG, NULL, NULL);
+
+    CHECK_PARSE_LYD_PARAM(data, LYD_XML, 0,
+            LYD_VALIDATE_PRESENT | LYD_VALIDATE_MULTI_ERROR, LY_EVALID, tree);
+    CHECK_LOG_CTX("List instance is missing its key \"k\".", "/m:l", 2);
+}
+
 int
 main(void)
 {
@@ -2209,6 +2239,7 @@ main(void)
         UTEST(test_store_only),
         UTEST(test_when_nested),
         UTEST(test_top_augment),
+        UTEST(test_unres_when_multierror),
     };
 
     return cmocka_run_group_tests(tests, NULL, NULL);

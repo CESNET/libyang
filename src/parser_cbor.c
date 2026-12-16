@@ -1364,7 +1364,7 @@ cleanup:
         if (parsed && node && ly_set_contains(parsed, node, &i)) {
             ly_set_rm_index(parsed, i, NULL);
         }
-        lyd_parser_node_free(first_p, &node);
+        lyd_parser_node_free(first_p, &node, lydctx->node_when, lydctx->node_types);
     }
     return rc;
 }

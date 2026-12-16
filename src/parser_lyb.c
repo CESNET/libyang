@@ -1367,7 +1367,7 @@ cleanup:
     lyd_free_siblings(tree);
     free(value);
     if (rc) {
-        lyd_parser_node_free(first_p, &node);
+        lyd_parser_node_free(first_p, &node, lybctx->node_when, lybctx->node_types);
     }
     return rc;
 }
@@ -1425,7 +1425,7 @@ lyb_parse_node_inner(struct lyd_lyb_ctx *lybctx, struct lyd_node *parent, const 
 cleanup:
     lyd_free_meta_siblings(meta);
     if (rc) {
-        lyd_parser_node_free(first_p, &node);
+        lyd_parser_node_free(first_p, &node, lybctx->node_when, lybctx->node_types);
     }
     return rc;
 }
@@ -1471,7 +1471,7 @@ lyb_parse_node_leaf(struct lyd_lyb_ctx *lybctx, struct lyd_node *parent, const s
 cleanup:
     lyd_free_meta_siblings(meta);
     if (rc) {
-        lyd_parser_node_free(first_p, &node);
+        lyd_parser_node_free(first_p, &node, lybctx->node_when, lybctx->node_types);
     }
     return rc;
 }
@@ -1573,7 +1573,7 @@ lyb_parse_node_list(struct lyd_lyb_ctx *lybctx, struct lyd_node *parent, const s
 cleanup:
     lyd_free_meta_siblings(meta);
     if (rc) {
-        lyd_parser_node_free(first_p, &node);
+        lyd_parser_node_free(first_p, &node, lybctx->node_when, lybctx->node_types);
     }
     return rc;
 }

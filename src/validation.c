@@ -152,13 +152,7 @@ lyd_val_unres_ht_del(const struct lyd_node *node, struct ly_ht *ht)
     return LY_SUCCESS;
 }
 
-/**
- * @brief Remove a node from the unres HT, it may not be found.
- *
- * @param[in] node Node to remove.
- * @param[in] ht HT to remove from.
- */
-static void
+void
 lyd_val_unres_ht_del_nocheck(const struct lyd_node *node, struct ly_ht *ht)
 {
     uint32_t hash;

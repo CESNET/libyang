@@ -62,6 +62,14 @@ LY_ERR lyd_val_unres_ht_new(struct ly_ht **ht);
 LY_ERR lyd_val_unres_ht_add(const struct lyd_node *node, struct ly_ht *ht);
 
 /**
+ * @brief Remove a node from the unres HT, it may not be found.
+ *
+ * @param[in] node Node to remove.
+ * @param[in] ht HT to remove from.
+ */
+void lyd_val_unres_ht_del_nocheck(const struct lyd_node *node, struct ly_ht *ht);
+
+/**
  * @brief Check whether a node is found in validate unres.
  *
  * @param[in] node Node to check.

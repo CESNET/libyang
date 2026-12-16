@@ -737,7 +737,7 @@ cleanup:
         free((char *)value);
     }
     if (rc) {
-        lyd_parser_node_free(first_p, node);
+        lyd_parser_node_free(first_p, node, NULL, NULL);
     }
     return rc;
 }
@@ -805,7 +805,7 @@ lydxml_subtree_term(struct lyd_xml_ctx *lydctx, const struct lysc_node *snode, c
 
 cleanup:
     if (rc && (!(lydctx->val_opts & LYD_VALIDATE_MULTI_ERROR) || (rc != LY_EVALID))) {
-        lyd_parser_node_free(first_p, node);
+        lyd_parser_node_free(first_p, node, lydctx->node_when, lydctx->node_types);
     }
     return rc;
 }
@@ -897,7 +897,7 @@ cleanup:
     lydctx->parse_opts = prev_parse_opts;
     if (rc && ((*node && !(*node)->hash) || !(lydctx->val_opts & LYD_VALIDATE_MULTI_ERROR) || (rc != LY_EVALID))) {
         /* list without keys is unusable or an error */
-        lyd_parser_node_free(first_p, node);
+        lyd_parser_node_free(first_p, node, lydctx->node_when, lydctx->node_types);
     }
     return rc;
 }
@@ -986,7 +986,7 @@ cleanup:
     lydctx->int_opts = prev_int_opts;
     free(val);
     if (rc && (!(lydctx->val_opts & LYD_VALIDATE_MULTI_ERROR) || (rc != LY_EVALID))) {
-        lyd_parser_node_free(first_p, node);
+        lyd_parser_node_free(first_p, node, lydctx->node_when, lydctx->node_types);
     }
     return rc;
 }
@@ -1130,7 +1130,7 @@ node_parsed:
         attr = NULL;
     }
 
-    /* rememeber a successfully parsed node */
+    /* remember a successfully parsed node */
     if (parsed) {
         ly_set_add(parsed, node, 1, NULL);
     }
