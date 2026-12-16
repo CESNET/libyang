@@ -80,6 +80,13 @@ function(gen_config_package PKG_NAME PKG_VERSION)
     if(NOT PKG_NO_EXPORT_TARGETS)
         string(APPEND PKG_CODE "\n# targets\ninclude(\"\${CMAKE_CURRENT_LIST_DIR}/${PKG_NAME}Targets.cmake\")\n")
     endif()
+    string(APPEND PKG_CODE "\nif(NOT ${PKG_NAME}_FIND_QUIETLY)\n")
+    string(APPEND PKG_CODE "  if(${PKG_NAME}_FIND_VERSION)\n")
+    string(APPEND PKG_CODE "    message(STATUS \"Found ${PKG_NAME} config: \${${PKG_NAME}_DIR} (found suitable version \\\"\${${PKG_NAME}_VERSION}\\\", minimum required is \\\"\${${PKG_NAME}_FIND_VERSION}\\\")\")\n")
+    string(APPEND PKG_CODE "  else()\n")
+    string(APPEND PKG_CODE "    message(STATUS \"Found ${PKG_NAME} config: \${${PKG_NAME}_DIR} (found suitable version \\\"\${${PKG_NAME}_VERSION}\\\")\")\n")
+    string(APPEND PKG_CODE "  endif()\n")
+    string(APPEND PKG_CODE "endif()\n")
     file(WRITE ${PKG_TEMPLATE} "${PKG_CODE}")
 
     # create the version file
