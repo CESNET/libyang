@@ -549,6 +549,11 @@ test_invalid_input(void **state)
     assert_int_equal(LY_EVALID, lyd_new_path(NULL, UTEST_LYCTX, "/cbor-test:lf-intg8", "1000", 0, &tree));
     CHECK_LOG_CTX("Value \"1000\" is out of type int8 min/max bounds.", "/cbor-test:lf-intg8", 0);
 
+    /* invalid value with multiple errors allowed */
+    CHECK_PARSE_LYD_PARAM_LEN("\xa1\x73" "cbor-test:lf-uintg8" "\x19\x03\xe7", 24, LYD_CBOR, 0,
+            LYD_VALIDATE_PRESENT | LYD_VALIDATE_MULTI_ERROR, LY_EVALID, tree);
+    CHECK_LOG_CTX("Value \"999\" is out of type uint8 min/max bounds.", "/cbor-test:lf-uintg8", 1);
+
     /* an error after the metadata of a parsed node must free the node only once */
     {
         const char data[] = "\xa3\x77" "cbor-test:cont-presence" "\xa0\x78\x18" "@cbor-test:cont-presence" "\xa0"

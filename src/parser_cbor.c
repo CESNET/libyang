@@ -1314,7 +1314,8 @@ lydcbor_subtree_r(struct lyd_cbor_ctx *lydctx, struct lyd_node *parent, struct l
                     LY_CHECK_ERR_GOTO(r, rc = r, cleanup);
 
                     /* finish parsing the previous node */
-                    LY_CHECK_GOTO(rc = lyd_parser_subtree_node_finish((struct lyd_ctx *)lydctx, parsed, node), cleanup);
+                    r = lyd_parser_subtree_node_finish((struct lyd_ctx *)lydctx, parsed, node);
+                    LY_CHECK_ERR_GOTO(r, rc = r, cleanup);
 
                     r = lydcbor_parse_instance(lydctx, parent, first_p, parsed, snode, ext, name, name_len, prefix,
                             prefix_len, item, &node);
@@ -1347,7 +1348,8 @@ lydcbor_subtree_r(struct lyd_cbor_ctx *lydctx, struct lyd_node *parent, struct l
         LY_CHECK_ERR_GOTO(r, rc = r, cleanup);
 
         /* finish node parsing */
-        LY_CHECK_GOTO(rc = lyd_parser_subtree_node_finish((struct lyd_ctx *)lydctx, parsed, node), cleanup);
+        r = lyd_parser_subtree_node_finish((struct lyd_ctx *)lydctx, parsed, node);
+        LY_CHECK_ERR_GOTO(r, rc = r, cleanup);
     }
 
     /* success */
