@@ -1481,7 +1481,8 @@ lydjson_subtree_r(struct lyd_json_ctx *lydctx, struct lyd_node *parent, struct l
                     }
 
                     /* finish parsing the previous node */
-                    LY_CHECK_GOTO(rc = lyd_parser_subtree_node_finish((struct lyd_ctx *)lydctx, parsed, node), cleanup);
+                    r = lyd_parser_subtree_node_finish((struct lyd_ctx *)lydctx, parsed, node);
+                    LY_CHECK_ERR_GOTO(r, rc = r, cleanup);
 
                     r = lydjson_parse_instance(lydctx, parent, first_p, snode, ext, name, name_len, prefix, prefix_len,
                             &status, &node);
@@ -1530,7 +1531,8 @@ node_parsed:
     LY_CHECK_ERR_GOTO(r, rc = r, cleanup);
 
     /* finish node parsing */
-    LY_CHECK_GOTO(rc = lyd_parser_subtree_node_finish((struct lyd_ctx *)lydctx, parsed, node), cleanup);
+    r = lyd_parser_subtree_node_finish((struct lyd_ctx *)lydctx, parsed, node);
+    LY_CHECK_ERR_GOTO(r, rc = r, cleanup);
 
     /* success */
     goto cleanup;

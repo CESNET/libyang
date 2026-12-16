@@ -236,6 +236,10 @@ test_leaf(void **state)
     PARSER_CHECK_ERROR(data, LYD_PARSE_STRICT, LYD_VALIDATE_PRESENT, tree, LY_EVALID,
             "Invalid non-number-encoded uint32 value \"1234\".", "/a:foo3", 1);
 
+    /* the same with multiple errors allowed */
+    PARSER_CHECK_ERROR(data, 0, LYD_VALIDATE_PRESENT | LYD_VALIDATE_MULTI_ERROR, tree, LY_EVALID,
+            "Invalid non-number-encoded uint32 value \"1234\".", "/a:foo3", 1);
+
     /* validate integers are parsed correctly */
     data = "{\"a:foo3\":1234}";
     CHECK_PARSE_LYD(data, 0, LYD_VALIDATE_PRESENT, tree);
