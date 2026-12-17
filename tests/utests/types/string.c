@@ -884,6 +884,30 @@ test_data_xml(void **state)
             "'[\\p{IsSpecials}]+';}}");
     UTEST_ADD_MODULE(schema, LYS_IN_YANG, NULL, NULL);
     TEST_SUCCESS_XML("T_UB_11", "&#xFEFF;&#xFFFD;", STRING, "\xef\xbb\xbf\xef\xbf\xbd");
+
+    /* Unicode block test 12 - Greek Extended, its block name begins with the name of another block */
+    schema = MODULE_CREATE_YANG("T_UB_12", "leaf port {type string { pattern "
+            "'[\\p{IsGreekExtended}]+';}}");
+    UTEST_ADD_MODULE(schema, LYS_IN_YANG, NULL, NULL);
+    TEST_SUCCESS_XML("T_UB_12", "&#x1F00;", STRING, "\xe1\xbc\x80");
+    TEST_ERROR_XML("T_UB_12", "&#x3B1;");
+    CHECK_LOG_CTX("Unsatisfied pattern - \"\xce\xb1\" does not match \"[\\p{IsGreekExtended}]+\".",
+            "/T_UB_12:port", 1);
+
+    /* Unicode block test 13 - Arabic Presentation Forms-A, the same case */
+    schema = MODULE_CREATE_YANG("T_UB_13", "leaf port {type string { pattern "
+            "'[\\p{IsArabicPresentationForms-A}]+';}}");
+    UTEST_ADD_MODULE(schema, LYS_IN_YANG, NULL, NULL);
+    TEST_SUCCESS_XML("T_UB_13", "&#xFB50;", STRING, "\xef\xad\x90");
+    TEST_ERROR_XML("T_UB_13", "&#x627;");
+    CHECK_LOG_CTX("Unsatisfied pattern - \"\xd8\xa7\" does not match \"[\\p{IsArabicPresentationForms-A}]+\".",
+            "/T_UB_13:port", 1);
+
+    /* Unicode block test 14 - unknown Unicode block whose name begins with a known one */
+    schema = MODULE_CREATE_YANG("T_UB_14", "leaf port {type string { pattern '\\p{IsBasicLatinUnknown}+';} } ");
+    UTEST_INVALID_MODULE(schema, LYS_IN_YANG, NULL, LY_EVALID);
+    CHECK_LOG_CTX("Regular expression \"\\p{IsBasicLatinUnknown}+\" "
+            "is not valid (\"BasicLatinUnknown}+\": unknown block name).", "/T_UB_14:port", 0);
 }
 
 static void

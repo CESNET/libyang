@@ -818,7 +818,7 @@ ly_pat_compile_xmlschema_chblocks_xmlschema2perl(const char *pattern, char **reg
         {NULL, NULL}
     };
 
-    size_t idx, idx2, start, end, ublock;
+    size_t idx, idx2, start, end, ublock, name_len;
     char *perl_regex, *ptr;
 
     perl_regex = *regex;
@@ -834,10 +834,11 @@ ly_pat_compile_xmlschema_chblocks_xmlschema2perl(const char *pattern, char **reg
         }
         end = (ptr - perl_regex) + 1;
 
-        /* find our range */
+        /* find our range, the whole block name must match */
+        name_len = (end - 1) - (start + ly_strlen_const("\\p{Is"));
         for (idx = 0; ublock2urange[idx][0]; ++idx) {
-            if (!strncmp(perl_regex + start + ly_strlen_const("\\p{Is"),
-                    ublock2urange[idx][0], strlen(ublock2urange[idx][0]))) {
+            if ((strlen(ublock2urange[idx][0]) == name_len) &&
+                    !strncmp(perl_regex + start + ly_strlen_const("\\p{Is"), ublock2urange[idx][0], name_len)) {
                 break;
             }
         }
