@@ -187,7 +187,6 @@ struct lyd_cbor_ctx {
 
     struct lycbor_ctx *cborctx;         /**< CBOR context for low-level operations */
     const struct lysc_ext_instance *ext; /**< extension instance possibly changing document root context, NULL if none */
-    struct ly_set ext_node;              /**< set of nodes with extension instances to validate */
     const struct lysc_node *any_schema; /**< parent anyxml/anydata schema node if parsing nested data tree */
 };
 
