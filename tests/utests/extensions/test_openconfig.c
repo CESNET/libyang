@@ -173,6 +173,58 @@ test_parse(void **state)
             "/oc-ext-pattern:c/b", 0);
 }
 
+#ifdef LY_HAVE_CBOR
+
+static void
+test_parse_cbor(void **state)
+{
+    struct lyd_node *tree = NULL;
+    const char *yang, *xml;
+    char *cbor = NULL;
+    uint32_t cbor_len;
+
+    /* load openconfig-extensions */
+    assert_int_equal(LY_SUCCESS, ly_ctx_set_searchdir(UTEST_LYCTX, TESTS_DIR_MODULES_YANG));
+    assert_non_null(ly_ctx_load_module(UTEST_LYCTX, "openconfig-extensions", NULL, NULL));
+    assert_int_equal(LY_SUCCESS, ly_ctx_unset_searchdir(UTEST_LYCTX, TESTS_DIR_MODULES_YANG));
+
+    yang = "module oc-ext-pattern {namespace urn:oc-ext-pattern; prefix ocp;"
+            "import openconfig-extensions {prefix oc-ext;}"
+            "oc-ext:regexp-posix;"
+            "container c {"
+            "  leaf b {type string {oc-ext:posix-pattern '^a';}}"
+            "}"
+            "}";
+
+    UTEST_ADD_MODULE(yang, LYS_IN_YANG, NULL, NULL);
+
+    /* valid data printed as CBOR and parsed back */
+    xml = "<c xmlns=\"urn:oc-ext-pattern\">"
+            "<b>ab</b>"
+            "</c>";
+    CHECK_PARSE_LYD_PARAM(xml, LYD_XML, 0, LYD_VALIDATE_PRESENT, LY_SUCCESS, tree);
+    assert_int_equal(LY_SUCCESS, utest_lyd_print_mem_len(&cbor, &cbor_len, tree, LYD_CBOR, LYD_PRINT_SIBLINGS));
+    lyd_free_all(tree);
+    CHECK_PARSE_LYD_PARAM_LEN(cbor, cbor_len, LYD_CBOR, 0, LYD_VALIDATE_PRESENT, LY_SUCCESS, tree);
+    CHECK_LYD_STRING_PARAM(tree, xml, LYD_XML, LYD_PRINT_SHRINK | LYD_PRINT_SIBLINGS);
+    lyd_free_all(tree);
+    free(cbor);
+
+    /* invalid data printed as CBOR is refused by the extension */
+    xml = "<c xmlns=\"urn:oc-ext-pattern\">"
+            "<b>bba</b>"
+            "</c>";
+    CHECK_PARSE_LYD_PARAM(xml, LYD_XML, LYD_PARSE_ONLY, 0, LY_SUCCESS, tree);
+    assert_int_equal(LY_SUCCESS, utest_lyd_print_mem_len(&cbor, &cbor_len, tree, LYD_CBOR, LYD_PRINT_SIBLINGS));
+    lyd_free_all(tree);
+    CHECK_PARSE_LYD_PARAM_LEN(cbor, cbor_len, LYD_CBOR, 0, LYD_VALIDATE_PRESENT, LY_EVALID, tree);
+    CHECK_LOG_CTX("Ext plugin \"ly2 OpenConfig\": Unsatisfied pattern - \"bba\" does not match \"^a\".",
+            "/oc-ext-pattern:c/b", 0);
+    free(cbor);
+}
+
+#endif
+
 int
 main(void)
 {
@@ -180,6 +232,9 @@ main(void)
         UTEST(test_schema),
         UTEST(test_schema_invalid),
         UTEST(test_parse),
+#ifdef LY_HAVE_CBOR
+        UTEST(test_parse_cbor),
+#endif
     };
 
     return cmocka_run_group_tests(tests, NULL, NULL);
