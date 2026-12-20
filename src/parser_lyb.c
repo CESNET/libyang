@@ -1529,6 +1529,9 @@ lyb_parse_node_list(struct lyd_lyb_ctx *lybctx, struct lyd_node *parent, const s
     uint32_t flags = 0, metadata_count;
 
     while (1) {
+        /* forget the previous instance, it is in the tree and must not be freed on error */
+        node = NULL;
+
         /* read metadata count to check for end of instances */
         metadata_count = 0;
         LY_CHECK_RET(lyb_read_count(&metadata_count, lybctx->parse_ctx));

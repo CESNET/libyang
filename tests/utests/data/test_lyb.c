@@ -2970,6 +2970,45 @@ test_invalid_hash_parent(void **state)
     CHECK_LOG_CTX("Invalid LYB data, schema node hash without a schema parent.", NULL, 0);
 }
 
+static void
+test_list_instance_error(void **state)
+{
+    const char *mod, *data_xml;
+    struct lyd_node *tree, *parsed;
+    struct ly_in *in;
+    char *lyb;
+    uint32_t lyb_len, i;
+
+    mod =
+            "module list-instance {namespace urn:list-instance;prefix li;"
+            "list lst {key \"k\";leaf k {type string;}}}";
+    UTEST_ADD_MODULE(mod, LYS_IN_YANG, NULL, NULL);
+
+    data_xml =
+            "<lst xmlns=\"urn:list-instance\"><k>a</k></lst>"
+            "<lst xmlns=\"urn:list-instance\"><k>b</k></lst>";
+    CHECK_PARSE_LYD(data_xml, tree);
+    assert_int_equal(LY_SUCCESS, utest_lyd_print_mem_len(&lyb, &lyb_len, tree, LYD_LYB, LYD_PRINT_SIBLINGS));
+
+    /* an error in a list instance must not free an instance parsed before it, which is already returned */
+    for (i = 0; i < lyb_len; ++i) {
+        parsed = NULL;
+        assert_int_equal(LY_SUCCESS, ly_in_new_memory(lyb, &in));
+        in->length = i;
+        in->bounded = 1;
+
+        assert_int_not_equal(LY_SUCCESS, lyd_parse_op(UTEST_LYCTX, NULL, in, LYD_LYB, LYD_TYPE_RPC_YANG,
+                LYD_PARSE_STRICT, &parsed, NULL));
+        assert_null(parsed);
+
+        ly_in_free(in, 0);
+        UTEST_LOG_CTX_CLEAN;
+    }
+
+    free(lyb);
+    lyd_free_all(tree);
+}
+
 int
 main(void)
 {
@@ -2989,6 +3028,7 @@ main(void)
         UTEST(test_skip_module_check, setup),
         UTEST(test_memory_bounds),
         UTEST(test_invalid_hash_parent),
+        UTEST(test_list_instance_error),
     };
 
     return cmocka_run_group_tests(tests, NULL, NULL);
