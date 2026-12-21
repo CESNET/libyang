@@ -2970,6 +2970,106 @@ test_invalid_hash_parent(void **state)
     CHECK_LOG_CTX("Invalid LYB data, schema node hash without a schema parent.", NULL, 0);
 }
 
+static void
+test_malformed_lyb_hardening(void **state)
+{
+    struct lyd_node *tree = NULL;
+
+#ifdef LY_XXHASH_SUPPORT
+# define HASH_ALG_BIT 0x08
+#else
+# define HASH_ALG_BIT 0x00
+#endif
+
+    /* non-shrink top-level node whose module name claims 0xFFFFFFFE bytes in a 7-byte buffer */
+    const unsigned char huge_str[] = {
+        0x02 | HASH_ALG_BIT, 0x01, 0x01,
+        0xfe, 0xff, 0xff, 0xff
+    };
+
+    /* non-shrink top-level node whose feature count exceeds remaining input */
+    const unsigned char huge_features[] = {
+        0x02 | HASH_ALG_BIT, 0x01, 0x01,
+        0x01, 0x00, 0x00, 0x00, 'a',
+        0x00, 0x00,
+        0xff, 0xff
+    };
+
+    /* non-shrink top-level node with 1 feature whose string is truncated (verifies LYA_FREE cleanup) */
+    const unsigned char trunc_feature[] = {
+        0x02 | HASH_ALG_BIT, 0x01, 0x01,
+        0x01, 0x00, 0x00, 0x00, 'a',
+        0x00, 0x00,
+        0x01, 0x00,
+        0x0a, 0x00, 0x00, 0x00
+    };
+
+    /* non-shrink opaque node with an invalid format byte (0x02) */
+    const unsigned char bad_opaq_fmt[] = {
+        0x02 | HASH_ALG_BIT, 0x01, 0x02, 0x00,
+        0x00, 0x00,
+        0x00, 0x00, 0x00, 0x00,
+        0x00, 0x00, 0x00, 0x00,
+        0x01, 0x00, 0x00, 0x00, 'x',
+        0x00, 0x00, 0x00, 0x00,
+        0x02
+    };
+
+    /* non-shrink opaque node following an empty (zero) context hash */
+    const unsigned char node_with_empty_hash[] = {
+        0x02 | HASH_ALG_BIT, 0x00, 0x02, 0x00,
+        0x00, 0x00,
+        0x00, 0x00, 0x00, 0x00,
+        0x00, 0x00, 0x00, 0x00,
+        0x01, 0x00, 0x00, 0x00, 'x',
+        0x00, 0x00, 0x00, 0x00,
+        0x01,
+        0x00
+    };
+
+    /* shrink-mode extension node with >256 consecutive 1-bits in size prefix */
+    unsigned char long_prefix[36];
+
+    long_prefix[0] = 0x12 | HASH_ALG_BIT;
+    long_prefix[1] = 0x00;
+    memset(long_prefix + 2, 0xff, 33);
+    long_prefix[35] = 0x00;
+
+#undef HASH_ALG_BIT
+
+    (void)state;
+
+    assert_int_equal(LY_EVALID, lyd_parse_data_mem_len(UTEST_LYCTX, (const char *)huge_str, sizeof huge_str,
+            LYD_LYB, LYD_PARSE_STRICT, 0, &tree));
+    assert_null(tree);
+    CHECK_LOG_CTX("Unexpected end of LYB data.", NULL, 0);
+
+    assert_int_equal(LY_EVALID, lyd_parse_data_mem_len(UTEST_LYCTX, (const char *)huge_features, sizeof huge_features,
+            LYD_LYB, LYD_PARSE_STRICT, 0, &tree));
+    assert_null(tree);
+    CHECK_LOG_CTX("Unexpected end of LYB data.", NULL, 0);
+
+    assert_int_equal(LY_EVALID, lyd_parse_data_mem_len(UTEST_LYCTX, (const char *)trunc_feature, sizeof trunc_feature,
+            LYD_LYB, LYD_PARSE_STRICT, 0, &tree));
+    assert_null(tree);
+    CHECK_LOG_CTX("Unexpected end of LYB data.", NULL, 0);
+
+    assert_int_equal(LY_EINVAL, lyd_parse_data_mem_len(UTEST_LYCTX, (const char *)bad_opaq_fmt, sizeof bad_opaq_fmt,
+            LYD_LYB, LYD_PARSE_STRICT, 0, &tree));
+    assert_null(tree);
+    CHECK_LOG_CTX("Invalid LYB opaque format 0x2.", NULL, 0);
+
+    assert_int_equal(LY_EINVAL, lyd_parse_data_mem_len(UTEST_LYCTX, (const char *)node_with_empty_hash,
+            sizeof node_with_empty_hash, LYD_LYB, LYD_PARSE_STRICT, 0, &tree));
+    assert_null(tree);
+    CHECK_LOG_CTX("Invalid LYB data, unexpected node with an empty context hash.", NULL, 0);
+
+    assert_int_equal(LY_EVALID, lyd_parse_data_mem_len(UTEST_LYCTX, (const char *)long_prefix, sizeof long_prefix,
+            LYD_LYB, LYD_PARSE_STRICT, 0, &tree));
+    assert_null(tree);
+    CHECK_LOG_CTX("Invalid LYB size prefix.", NULL, 0);
+}
+
 int
 main(void)
 {
@@ -2989,6 +3089,7 @@ main(void)
         UTEST(test_skip_module_check, setup),
         UTEST(test_memory_bounds),
         UTEST(test_invalid_hash_parent),
+        UTEST(test_malformed_lyb_hardening),
     };
 
     return cmocka_run_group_tests(tests, NULL, NULL);
