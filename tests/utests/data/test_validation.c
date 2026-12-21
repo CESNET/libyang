@@ -102,6 +102,76 @@ test_when(void **state)
     lyd_free_all(tree);
 }
 
+static LY_ERR
+nonimplemented_module_imp_clb(const char *mod_name, const char *UNUSED(mod_rev), const char *submod_name,
+        const char *UNUSED(sub_rev), void *UNUSED(user_data), LYS_INFORMAT *format, const char **module_data,
+        void (**free_module_data)(void *model_data, void *user_data))
+{
+    if (submod_name || strcmp(mod_name, "a")) {
+        return LY_ENOTFOUND;
+    }
+
+    *module_data = "module a {yang-version 1.1; namespace urn:a; prefix a;"
+            "container x {leaf y {type string;}}}";
+    *format = LYS_IN_YANG;
+    *free_module_data = NULL;
+    return LY_SUCCESS;
+}
+
+static void
+test_nonimplemented_module(void **state)
+{
+    struct lyd_node *tree;
+    struct lys_module *mod;
+    const char *schema =
+            "module m {"
+            "  yang-version 1.1;"
+            "  namespace urn:m;"
+            "  prefix m;"
+            "  import a { prefix a; }"
+            "  container top {"
+            "    leaf v {"
+            "      type string;"
+            "      must \"not(current() = /a:x/a:y)\";"
+            "    }"
+            "    leaf w {"
+            "      type string;"
+            "      when \"not(/a:x/a:y)\";"
+            "    }"
+            "  }"
+            "}";
+
+    ly_ctx_set_module_imp_clb(UTEST_LYCTX, nonimplemented_module_imp_clb, NULL);
+    UTEST_ADD_MODULE(schema, LYS_IN_YANG, NULL, NULL);
+    ly_ctx_set_module_imp_clb(UTEST_LYCTX, NULL, NULL);
+    CHECK_LOG_CTX("Must condition \"not(current() = /a:x/a:y)\" check skipped because referenced module \"a\" is not implemented.",
+            NULL, 0);
+    CHECK_LOG_CTX("When condition \"not(/a:x/a:y)\" check skipped because referenced module \"a\" is not implemented.",
+            NULL, 0);
+
+    mod = ly_ctx_get_module_latest(UTEST_LYCTX, "a");
+    assert_non_null(mod);
+    assert_false(mod->implemented);
+    assert_null(mod->compiled);
+
+    /* Both must and when evaluation must stop before looking up a schema node with a NULL module. */
+    CHECK_PARSE_LYD_PARAM("{\"m:top\":{\"v\":\"1\"}}", LYD_JSON, 0, LYD_VALIDATE_PRESENT, LY_ENOTFOUND, tree);
+    assert_null(tree);
+    CHECK_PARSE_LYD_PARAM("<top xmlns=\"urn:m\"><v>1</v></top>", LYD_XML, 0, LYD_VALIDATE_PRESENT, LY_ENOTFOUND, tree);
+    assert_null(tree);
+    CHECK_PARSE_LYD_PARAM("{\"m:top\":{\"w\":\"1\"}}", LYD_JSON, 0, LYD_VALIDATE_PRESENT, LY_ENOTFOUND, tree);
+    assert_null(tree);
+    CHECK_PARSE_LYD_PARAM("<top xmlns=\"urn:m\"><w>1</w></top>", LYD_XML, 0, LYD_VALIDATE_PRESENT, LY_ENOTFOUND, tree);
+    assert_null(tree);
+
+    /* The same conditions can be evaluated once the imported module is implemented. */
+    assert_int_equal(LY_SUCCESS, lys_set_implemented(mod, NULL));
+    CHECK_PARSE_LYD_PARAM("{\"m:top\":{\"v\":\"1\",\"w\":\"1\"}}", LYD_JSON, 0, LYD_VALIDATE_PRESENT, LY_SUCCESS, tree);
+    lyd_free_all(tree);
+    CHECK_PARSE_LYD_PARAM("<top xmlns=\"urn:m\"><v>1</v><w>1</w></top>", LYD_XML, 0, LYD_VALIDATE_PRESENT, LY_SUCCESS, tree);
+    lyd_free_all(tree);
+}
+
 static void
 test_when_rpc_reply(void **state)
 {
@@ -2213,6 +2283,7 @@ main(void)
     const struct CMUnitTest tests[] = {
         UTEST(test_leafref),
         UTEST(test_when),
+        UTEST(test_nonimplemented_module),
         UTEST(test_when_rpc_reply),
         UTEST(test_mandatory),
         UTEST(test_mandatory_when),

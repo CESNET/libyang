@@ -3387,8 +3387,8 @@ lyxp_resolve_module(const struct lyxp_set *set, const char *qname, uint32_t qnam
 }
 
 /**
- * @brief Parse and resolve module in NCName. Failure to find a module is not considered an error because of possible
- * extensions and their modules and nodes.
+ * @brief Parse and resolve module in NCName. Failure to find a module is not considered an error for JSON format
+ * because of possible extensions and their modules and nodes.
  *
  * @param[in] set Set to use.
  * @param[in] ncname NCName to use.
@@ -3399,6 +3399,7 @@ lyxp_resolve_module(const struct lyxp_set *set, const char *qname, uint32_t qnam
  * @param[out] name_len Length of @p name.
  * @param[out] moveto_mod Resolved module, if any.
  * @return LY_SUCCESS on success.
+ * @return LY_ENOTFOUND if a module referenced in @p ncname was not found or is not implemented (except for JSON format).
  * @return LY_EVALID on error.
  */
 static LY_ERR
@@ -3420,7 +3421,7 @@ moveto_get_module(const struct lyxp_set *set, const char *ncname, uint32_t ncnam
 
     /* parse (and skip) module name */
     r = lyxp_resolve_module(set, ncname, ncname_len, NULL, name, name_len, moveto_mod);
-    LY_CHECK_RET(r == LY_EVALID, r);
+    LY_CHECK_RET(r && ((r != LY_ENOTFOUND) || (set->format != LY_VALUE_JSON)), r);
 
     if (*name_len == ncname_len) {
         /* no prefix */
