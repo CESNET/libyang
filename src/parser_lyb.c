@@ -69,6 +69,47 @@ lyb_parse_ctx_free(struct lyd_ctx *lydctx)
 }
 
 /**
+ * @brief Check that enough bounded input data is available before allocating based on untrusted sizes.
+ *
+ * @param[in] count_bits Number of bits to be read.
+ * @param[in] lybctx LYB context.
+ * @return LY_ERR value.
+ */
+static LY_ERR
+lyb_check_read(uint64_t count_bits, const struct lylyb_parse_ctx *lybctx)
+{
+    uint64_t count_bytes;
+    size_t read_count;
+
+    assert(lybctx);
+
+    if (!count_bits || !lybctx->in->bounded) {
+        return LY_SUCCESS;
+    }
+
+    if (lybctx->shrink && lybctx->buf_bits) {
+        if (count_bits <= lybctx->buf_bits) {
+            return LY_SUCCESS;
+        }
+        count_bits -= lybctx->buf_bits;
+    }
+
+    count_bytes = LYPLG_BITS2BYTES(count_bits);
+    if (count_bytes > SIZE_MAX) {
+        LOGERR(lybctx->ctx, LY_EVALID, "Unexpected end of LYB data.");
+        return LY_EVALID;
+    }
+
+    read_count = (count_bytes && lybctx->in->peeked) ? (size_t)count_bytes - 1 : (size_t)count_bytes;
+    if (ly_in_check_read(lybctx->in, read_count)) {
+        LOGERR(lybctx->ctx, LY_EVALID, "Unexpected end of LYB data.");
+        return LY_EVALID;
+    }
+
+    return LY_SUCCESS;
+}
+
+/**
  * @brief Read data from the input.
  *
  * @param[in,out] buf Destination buffer, @p count_bits rightmost bits are written to, rest are shifted left.
@@ -178,7 +219,10 @@ lyb_read_count(uint32_t *count, struct lylyb_parse_ctx *lybctx)
     /* --- shrink mode ---
      * read all prefix bits */
     do {
-        ++pref_len;
+        if (++pref_len > 6) {
+            LOGERR(lybctx->ctx, LY_EVALID, "Invalid LYB count prefix.");
+            return LY_EVALID;
+        }
         prefix <<= 1;
 
         LY_CHECK_RET(lyb_read(&prefix, 1, lybctx));
@@ -244,7 +288,10 @@ lyb_read_size(uint32_t *size, struct lylyb_parse_ctx *lybctx)
     /* --- shrink mode ---
      * read all prefix bits */
     do {
-        ++pref_len;
+        if (++pref_len > 4) {
+            LOGERR(lybctx->ctx, LY_EVALID, "Invalid LYB size prefix.");
+            return LY_EVALID;
+        }
         prefix <<= 1;
 
         LY_CHECK_RET(lyb_read(&prefix, 1, lybctx));
@@ -300,6 +347,9 @@ lyb_read_string(char **str, struct lylyb_parse_ctx *lybctx)
 
     /* str_len + 1 wraps to 0 when str_len == UINT32_MAX, causing malloc(0) followed by an out-of-bounds write */
     LY_CHECK_ERR_RET(str_len == UINT32_MAX, LOGERR(lybctx->ctx, LY_EINVAL, "LYB string length overflow."), LY_EINVAL);
+
+    /* verify bounded input has enough bytes before allocating */
+    LY_CHECK_RET(lyb_check_read((uint64_t)str_len * 8, lybctx));
 
     /* allocate mem */
     *str = malloc(((uint64_t)str_len + 1) * sizeof **str);
@@ -362,6 +412,9 @@ lyb_read_value(const struct lysc_type *type, uint8_t **val, uint64_t *val_size_b
      * size_type == VARIABLE_BYTES, causing calloc to attempt a 4 GiB allocation (OOM / DoS) */
     LY_CHECK_ERR_RET(LYPLG_BITS2BYTES(*val_size_bits) >= UINT32_MAX,
             LOGERR(lybctx->ctx, LY_EINVAL, "LYB value size overflow."), LY_EINVAL);
+
+    /* verify bounded input has enough bits before allocating */
+    LY_CHECK_RET(lyb_check_read(*val_size_bits, lybctx));
 
     /* allocate zeroed memory with an addition zero byte */
     *val = calloc(LYPLG_BITS2BYTES(*val_size_bits) + 1, sizeof **val);
@@ -508,7 +561,11 @@ lyb_parse_module(struct lyd_lyb_ctx *lybctx, char **name, char *revision, char *
 
     /* features */
     LY_CHECK_GOTO(rc = lyb_read_count(&feature_count, pctx), cleanup);
-    LYA_PREALLOC(*features, feature_count, LOGMEM(pctx->ctx); rc = LY_EMEM; goto cleanup);
+    if (feature_count) {
+        /* each feature string takes at least 5 bits in shrink mode or 32 bits in non-shrink mode */
+        LY_CHECK_GOTO(rc = lyb_check_read((uint64_t)feature_count * (pctx->shrink ? 5 : 32), pctx), cleanup);
+        LYA_PREALLOC(*features, feature_count, LOGMEM(pctx->ctx); rc = LY_EMEM; goto cleanup);
+    }
 
     /* read all features from LYB data */
     for (i = 0; i < feature_count; i++) {
@@ -524,6 +581,7 @@ cleanup:
             LYA_FOR(*features, u) {
                 free((*features)[u]);
             }
+            LYA_FREE(*features);
             *features = NULL;
         }
     }
@@ -819,9 +877,12 @@ lyb_parse_attributes(struct lylyb_parse_ctx *lybctx, struct lyd_attr **attr)
         LY_CHECK_GOTO(rc = lyb_read(&byte, LYB_OPAQ_FORMAT_BITS, lybctx), cleanup);
         if (byte == LYB_OPAQ_FORMAT_XML) {
             format = LY_VALUE_XML;
-        } else {
-            assert(byte == LYB_OPAQ_FORMAT_JSON);
+        } else if (byte == LYB_OPAQ_FORMAT_JSON) {
             format = LY_VALUE_JSON;
+        } else {
+            LOGERR(lybctx->ctx, LY_EINVAL, "Invalid LYB opaque format 0x%" PRIx8 ".", byte);
+            rc = LY_EINVAL;
+            goto cleanup;
         }
 
         /* value prefixes */
@@ -1262,9 +1323,12 @@ lyb_parse_node_opaq(struct lyd_lyb_ctx *lybctx, struct lyd_node *parent, struct 
     LY_CHECK_GOTO(rc = lyb_read(&byte, LYB_OPAQ_FORMAT_BITS, lybctx->parse_ctx), cleanup);
     if (byte == LYB_OPAQ_FORMAT_XML) {
         format = LY_VALUE_XML;
-    } else {
-        assert(byte == LYB_OPAQ_FORMAT_JSON);
+    } else if (byte == LYB_OPAQ_FORMAT_JSON) {
         format = LY_VALUE_JSON;
+    } else {
+        LOGERR(ctx, LY_EINVAL, "Invalid LYB opaque format 0x%" PRIx8 ".", byte);
+        rc = LY_EINVAL;
+        goto cleanup;
     }
 
     /* parse value prefixes */
@@ -1694,7 +1758,10 @@ lyb_parse_siblings(struct lyd_lyb_ctx *lybctx, struct lyd_node *parent, ly_bool 
 
     while (!(r = lyb_parse_node(lybctx, parent, first_p, parsed))) {
         /* parsing some data, hash must be set */
-        assert(!lybctx->parse_ctx->empty_hash);
+        if (lybctx->parse_ctx->empty_hash) {
+            LOGERR(pctx->ctx, LY_EINVAL, "Invalid LYB data, unexpected node with an empty context hash.");
+            return LY_EINVAL;
+        }
 
         if (pparent) {
             /* insert again, node may be a list that had its keys missing */
