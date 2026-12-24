@@ -1788,6 +1788,11 @@ test_pattern(void **UNUSED(state))
     assert_int_equal(ly_pattern_match(NULL, "a.b.c", "abc", 0, NULL), LY_ENOT);
     assert_int_equal(ly_pattern_match(NULL, "a.b.c", "a0b1c", 0, NULL), LY_SUCCESS);
 
+    /* anchor characters have no special meaning, escaped or not */
+    assert_int_equal(ly_pattern_match(NULL, "a\\^b", "a^b", 0, NULL), LY_SUCCESS);
+    assert_int_equal(ly_pattern_match(NULL, "a^b$", "a^b$", 0, NULL), LY_SUCCESS);
+    assert_int_equal(ly_pattern_match(NULL, "a\\\\^b", "a\\^b", 0, NULL), LY_SUCCESS);
+
     assert_int_equal(ly_pattern_match(NULL, "a.b.c", "abc", 0, &pat_comp), LY_ENOT);
     assert_int_equal(ly_pattern_match(NULL, NULL, "a0b1c", 0, &pat_comp), LY_SUCCESS);
 

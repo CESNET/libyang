@@ -930,7 +930,7 @@ ly_pat_compile_xmlschema(const char *pattern, void **pat_comp, struct ly_err_ite
         switch (orig_ptr[0]) {
         case '$':
         case '^':
-            if (!brack) {
+            if (!brack && !escaped) {
                 /* make space for the extra character */
                 ++size;
                 perl_regex = ly_realloc(perl_regex, size);
