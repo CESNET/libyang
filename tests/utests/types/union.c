@@ -615,6 +615,36 @@ test_store_union_idx(void **state)
     ly_err_free(err);
 }
 
+static void
+test_datetime_original(void **state)
+{
+    const char *schema, *data;
+    struct lyd_node *tree, *dup = NULL;
+
+    /* union original is copied without the following input byte, so member types
+     * that read the value as a C string must still see a terminating zero */
+    schema = MODULE_CREATE_YANG("times",
+            "import ietf-yang-types { prefix yang; }"
+            "leaf dt { type union { type yang:date-and-time; type string; } }"
+            "leaf tnz { type union { type yang:time-no-zone; type string; } }");
+    UTEST_ADD_MODULE(schema, LYS_IN_YANG, NULL, NULL);
+
+    data = "{\"times:dt\":\"2024-01-01T00:00:00+00:00\"}";
+    CHECK_PARSE_LYD_PARAM(data, LYD_JSON, LYD_PARSE_ONLY, 0, LY_SUCCESS, tree);
+    assert_int_equal(LY_SUCCESS, lyd_dup_single(tree, NULL, LYD_DUP_RECURSIVE, &dup));
+    assert_int_equal(LY_SUCCESS, lyd_validate_all(&dup, NULL, LYD_VALIDATE_PRESENT, NULL));
+    lyd_free_all(tree);
+    lyd_free_all(dup);
+
+    data = "{\"times:tnz\":\"00:00:00\"}";
+    CHECK_PARSE_LYD_PARAM(data, LYD_JSON, LYD_PARSE_ONLY | LYD_PARSE_STORE_ONLY, 0, LY_SUCCESS, tree);
+    lyd_free_all(tree);
+
+    data = "<dt xmlns=\"urn:tests:times\">2024-01-01T00:00:00+00:00</dt>";
+    CHECK_PARSE_LYD_PARAM(data, LYD_XML, LYD_PARSE_ONLY, 0, LY_SUCCESS, tree);
+    lyd_free_all(tree);
+}
+
 int
 main(void)
 {
@@ -627,6 +657,7 @@ main(void)
         UTEST(test_validation_store_only),
         UTEST(test_store_lyb),
         UTEST(test_store_union_idx),
+        UTEST(test_datetime_original),
     };
 
     return cmocka_run_group_tests(tests, NULL, NULL);

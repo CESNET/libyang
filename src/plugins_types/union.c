@@ -558,7 +558,8 @@ union_prepare_subvalue(const struct ly_ctx *ctx, const struct lysc_type *type, c
         (*subvalue)->original = (void *)value;
         *options &= ~LYPLG_TYPE_STORE_DYNAMIC;
     } else if (value_size_bits) {
-        (*subvalue)->original = calloc(1, LYPLG_BITS2BYTES(value_size_bits));
+        /* extra zero so member types can treat a text original as a C string */
+        (*subvalue)->original = calloc(1, LYPLG_BITS2BYTES(value_size_bits) + 1);
         LY_CHECK_RET(!(*subvalue)->original, ly_err_new_no_mem(err));
         memcpy((*subvalue)->original, value, LYPLG_BITS2BYTES(value_size_bits));
     } else {
@@ -894,7 +895,8 @@ lyplg_type_dup_union(const struct ly_ctx *ctx, const struct lyd_value *original,
     LY_CHECK_GOTO(ret, cleanup);
 
     if (orig_val->orig_size_bits) {
-        dup_val->original = calloc(1, LYPLG_BITS2BYTES(orig_val->orig_size_bits));
+        /* extra zero so member types can treat a text original as a C string */
+        dup_val->original = calloc(1, LYPLG_BITS2BYTES(orig_val->orig_size_bits) + 1);
         LY_CHECK_ERR_GOTO(!dup_val->original, LOGMEM(ctx); ret = LY_EMEM, cleanup);
         memcpy(dup_val->original, orig_val->original, LYPLG_BITS2BYTES(orig_val->orig_size_bits));
     } else {
