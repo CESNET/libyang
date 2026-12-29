@@ -1549,6 +1549,49 @@ const char *schema_j =
 const char *feats_j[] = {"feat1", NULL};
 
 static void
+test_when_inst_cycle(void **state)
+{
+    struct lyd_node *tree;
+    uint32_t i;
+    void *ptrs[100];
+    const char *schema =
+            "module cyc {\n"
+            "    yang-version 1.1;\n"
+            "    namespace urn:tests:cyc;\n"
+            "    prefix c;\n"
+            "\n"
+            "    container t {\n"
+            "        leaf ref {\n"
+            "            type instance-identifier;\n"
+            "        }\n"
+            "        leaf d {\n"
+            "            when \"not(../ref)\";\n"
+            "            type string;\n"
+            "            default \"x\";\n"
+            "        }\n"
+            "        leaf c {\n"
+            "            when \"../d\";\n"
+            "            type string;\n"
+            "        }\n"
+            "    }\n"
+            "}\n";
+
+    UTEST_ADD_MODULE(schema, LYS_IN_YANG, NULL, NULL);
+
+    /* node-address based HT so repeat with different addresses, the result must always be the same */
+    for (i = 0; i < 100; ++i) {
+        ptrs[i] = malloc(16 + (i % 7) * 16);
+        assert_non_null(ptrs[i]);
+        CHECK_PARSE_LYD_PARAM("<t xmlns=\"urn:tests:cyc\" xmlns:c=\"urn:tests:cyc\"><ref>/c:t/c:c</ref><c>1</c></t>", LYD_XML, 0,
+                LYD_VALIDATE_PRESENT, LY_EVALID, tree);
+        UTEST_LOG_CTX_CLEAN;
+    }
+    for (i = 0; i < 100; ++i) {
+        free(ptrs[i]);
+    }
+}
+
+static void
 test_action(void **state)
 {
     struct ly_in *in;
@@ -2229,6 +2272,7 @@ main(void)
         UTEST(test_multi_error),
         UTEST(test_require_instance),
         UTEST(test_when_must_cross_ref),
+        UTEST(test_when_inst_cycle),
         UTEST(test_action),
         UTEST(test_rpc),
         UTEST(test_reply),
