@@ -1162,6 +1162,56 @@ test_defaults(void **state)
 }
 
 static void
+test_defaults_nested_choice(void **state)
+{
+    struct lyd_node *tree;
+    const char *schema =
+            "module nch {\n"
+            "    yang-version 1.1;\n"
+            "    namespace urn:tests:nch;\n"
+            "    prefix n;\n"
+            "\n"
+            "    container t {\n"
+            "        choice outer {\n"
+            "            case a {\n"
+            "                leaf d {\n"
+            "                    type string;\n"
+            "                    default \"x\";\n"
+            "                }\n"
+            "                choice inner {\n"
+            "                    case b {\n"
+            "                        leaf e {\n"
+            "                            type string;\n"
+            "                        }\n"
+            "                    }\n"
+            "                }\n"
+            "            }\n"
+            "        }\n"
+            "        leaf no-d {\n"
+            "            must \"not(../d)\";\n"
+            "            type empty;\n"
+            "        }\n"
+            "    }\n"
+            "}\n";
+
+    UTEST_ADD_MODULE(schema, LYS_IN_YANG, NULL, NULL);
+
+    /* the only explicit node of case "a" is in a nested choice */
+    CHECK_PARSE_LYD_PARAM("<t xmlns=\"urn:tests:nch\"><e>1</e></t>", LYD_XML, 0, LYD_VALIDATE_PRESENT, LY_SUCCESS, tree);
+    CHECK_LYD_STRING_PARAM(tree,
+            "<t xmlns=\"urn:tests:nch\">\n"
+            "  <d>x</d>\n"
+            "  <e>1</e>\n"
+            "</t>\n",
+            LYD_XML, LYD_PRINT_WD_ALL | LYD_PRINT_SIBLINGS);
+    lyd_free_all(tree);
+
+    CHECK_PARSE_LYD_PARAM("<t xmlns=\"urn:tests:nch\"><e>1</e><no-d/></t>", LYD_XML, 0, LYD_VALIDATE_PRESENT,
+            LY_EVALID, tree);
+    UTEST_LOG_CTX_CLEAN;
+}
+
+static void
 test_defaults_order(void **state)
 {
     struct lyd_node *tree = NULL;
@@ -2223,6 +2273,7 @@ main(void)
         UTEST(test_unique_nested),
         UTEST(test_dup),
         UTEST(test_defaults),
+        UTEST(test_defaults_nested_choice),
         UTEST(test_defaults_order),
         UTEST(test_state),
         UTEST(test_must),
