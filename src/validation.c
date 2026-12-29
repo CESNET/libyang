@@ -659,7 +659,7 @@ lyd_validate_unres(struct lyd_node **tree, enum lyd_type data_type, struct ly_ht
     uint32_t i, unres_count, prev_count;
     struct ly_ht_rec *rec, **hlist_recs = NULL;
     struct lyd_val_unres val_unres = {0}, *val_unres_p;
-    struct ly_ht *aux_ht = NULL;
+    struct ly_ht *aux_ht = NULL, *no_types_ht = NULL;
     const struct lyd_node *node1, *node2;
 
     /* simplify processing */
@@ -709,24 +709,30 @@ lyd_validate_unres(struct lyd_node **tree, enum lyd_type data_type, struct ly_ht
             /* we have resolved what we could but there are cyclic dependencies, whens were checked
              * during compilation */
             LY_CHECK_ERR_GOTO(!val_unres_p, LOGINT(ctx); rc = LY_EINT, cleanup);
-            if (node_when->used) {
+            if (node_when->used && !no_types_ht) {
                 assert(node_types->used);
                 node1 = lyd_val_unres_ht_get_first_node(node_when);
                 node2 = lyd_val_unres_ht_get_first_node(node_types);
                 LOGWRN(ctx, "When condition of \"%s\" has a cyclic dependency on the value of \"%s\".",
                         LYD_NAME(node1), LYD_NAME(node2));
-            } else {
-                for (i = 0; i < node_types->used; ++i) {
-                    node1 = lyd_val_unres_ht_get_first_node(node_types);
-                    LOGWRN(ctx, "Node \"%s\" value \"%s\" has a cyclic dependency.", LYD_NAME(node1),
-                            lyd_get_value(node1));
-                }
+
+                /* use the values as they are but let "when" conditions still wait for each other, otherwise the result
+                 * would depend on the order of nodes in the hash table */
+                LY_CHECK_GOTO(rc = lyd_val_unres_ht_new(&no_types_ht), cleanup);
+                val_unres.node_types = no_types_ht;
+                goto resolve;
+            }
+            for (i = 0; i < node_types->used; ++i) {
+                node1 = lyd_val_unres_ht_get_first_node(node_types);
+                LOGWRN(ctx, "Node \"%s\" value \"%s\" has a cyclic dependency.", LYD_NAME(node1),
+                        lyd_get_value(node1));
             }
 
             /* ignore the rest of dependencies by setting val_unres to NULL */
             val_unres_p = NULL;
         }
 
+resolve:
         /* remember unres count */
         prev_count = unres_count;
 
@@ -774,6 +780,7 @@ lyd_validate_unres(struct lyd_node **tree, enum lyd_type data_type, struct ly_ht
 
 cleanup:
     lyht_free(aux_ht, NULL);
+    lyht_free(no_types_ht, NULL);
     LYA_FREE(hlist_recs);
     return rc;
 }
