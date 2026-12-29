@@ -1929,7 +1929,7 @@ lyd_new_implicit(struct lyd_node *parent, struct lyd_node **first, const struct 
         const struct lys_module *mod, struct ly_ht *node_when, struct ly_ht *node_types, struct ly_set *ext_val,
         uint32_t impl_opts, struct ly_ht *getnext_ht, struct lyd_node **diff)
 {
-    const struct lysc_node *snode, **choices, **snodes;
+    const struct lysc_node *snode, *scase, **choices, **snodes;
     struct lyd_node *node = NULL;
     struct lysc_value *dflts;
     LYA_COUNT_T u;
@@ -1963,9 +1963,10 @@ lyd_new_implicit(struct lyd_node *parent, struct lyd_node **first, const struct 
             LY_CHECK_RET(lyd_new_implicit(parent, first, &((struct lysc_node_choice *)snode)->dflt->node,
                     NULL, node_when, node_types, ext_val, impl_opts, getnext_ht, diff));
         } else if (node) {
-            /* create any default data in the existing case */
-            assert(node->schema->parent->nodetype == LYS_CASE);
-            LY_CHECK_RET(lyd_new_implicit(parent, first, node->schema->parent, NULL, node_when, node_types,
+            /* create any default data in the existing case of this choice, the node may be in a nested choice */
+            for (scase = node->schema->parent; scase->parent != snode; scase = scase->parent) {}
+            assert(scase->nodetype == LYS_CASE);
+            LY_CHECK_RET(lyd_new_implicit(parent, first, scase, NULL, node_when, node_types,
                     ext_val, impl_opts, getnext_ht, diff));
         }
     }
