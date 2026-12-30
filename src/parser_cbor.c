@@ -764,8 +764,14 @@ lydcbor_parse_opaq(struct lyd_cbor_ctx *lydctx, const char *name, uint32_t name_
 {
     LY_ERR ret = LY_SUCCESS;
     enum cbor_type type = cbor_typeof(cbor_value);
+    const cbor_item_t *first_item = cbor_value;
 
-    LY_CHECK_GOTO(ret = lydcbor_create_opaq(lydctx, name, name_len, prefix, prefix_len, parent, cbor_value, node_p), cleanup);
+    if ((type == CBOR_TYPE_ARRAY) && cbor_array_size(cbor_value)) {
+        /* the node is the first instance of the (leaf-)list */
+        first_item = cbor_array_handle(cbor_value)[0];
+    }
+
+    LY_CHECK_GOTO(ret = lydcbor_create_opaq(lydctx, name, name_len, prefix, prefix_len, parent, first_item, node_p), cleanup);
 
     if ((type == CBOR_TYPE_ARRAY) && (cbor_array_size(cbor_value) == 1)) {
         cbor_item_t **handle = cbor_array_handle(cbor_value);
@@ -803,7 +809,8 @@ lydcbor_parse_opaq(struct lyd_cbor_ctx *lydctx, const char *name, uint32_t name_
                 LY_CHECK_GOTO(ret = lyd_parser_subtree_node_finish((struct lyd_ctx *)lydctx, parsed, *node_p), cleanup);
                 *node_p = NULL;
 
-                LY_CHECK_GOTO(ret = lydcbor_create_opaq(lydctx, name, name_len, prefix, prefix_len, parent, item, node_p), cleanup);
+                LY_CHECK_GOTO(ret = lydcbor_create_opaq(lydctx, name, name_len, prefix, prefix_len, parent, array_handle[i + 1],
+                        node_p), cleanup);
             }
         }
     } else if (type == CBOR_TYPE_MAP) {
