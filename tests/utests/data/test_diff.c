@@ -94,6 +94,14 @@ const char *schema =
         "    leaf name {type string;}"
         "    leaf surname {type string;}"
         "  }"
+        "  list nested {key \"name\";"
+        "    leaf name {type string;}"
+        "    leaf-list nll {type string; ordered-by user;}"
+        "    list nl {key \"name\"; ordered-by user;"
+        "      leaf name {type string;}"
+        "      leaf-list nll {type string; ordered-by user;}"
+        "    }"
+        "  }"
         "  leaf-list dllist {type uint8; default \"1\"; default \"2\"; default \"3\";}"
         "  list list {key \"name\";"
         "    leaf name {type string;}"
@@ -1084,6 +1092,58 @@ test_userord_llist_reverse(void **state)
 }
 
 static void
+test_userord_nested_reverse(void **state)
+{
+    struct lyd_node *data1, *data2, *data3, *diff, *rdiff;
+    const char *xml1 =
+            "<df xmlns=\"urn:libyang:tests:defaults\">\n"
+            "  <nested>\n"
+            "    <name>a</name>\n"
+            "    <nll>3</nll>\n"
+            "    <nll>1</nll>\n"
+            "    <nll>2</nll>\n"
+            "    <nl>\n"
+            "      <name>y</name>\n"
+            "      <nll>2</nll>\n"
+            "      <nll>1</nll>\n"
+            "    </nl>\n"
+            "    <nl>\n"
+            "      <name>x</name>\n"
+            "    </nl>\n"
+            "  </nested>\n"
+            "  <foo>42</foo>\n"
+            "</df>\n";
+    const char *xml2 =
+            "<df xmlns=\"urn:libyang:tests:defaults\">\n"
+            "  <foo>42</foo>\n"
+            "</df>\n";
+
+    (void) state;
+
+    CHECK_PARSE_LYD(xml1, data1);
+    CHECK_PARSE_LYD(xml2, data2);
+
+    /* delete the list instance with all its descendants, then get it back in the original order */
+    CHECK_PARSE_LYD_DIFF(data1, data2, 0, diff);
+    assert_int_equal(LY_SUCCESS, lyd_diff_reverse_all(diff, &rdiff));
+    assert_int_equal(LY_SUCCESS, lyd_diff_apply_all(&data2, rdiff));
+    CHECK_LYD(data1, data2);
+
+    /* reversing twice leads to the original diff */
+    lyd_free_all(diff);
+    assert_int_equal(LY_SUCCESS, lyd_diff_reverse_all(rdiff, &diff));
+    assert_int_equal(LY_SUCCESS, lyd_diff_apply_all(&data2, diff));
+    CHECK_PARSE_LYD(xml2, data3);
+    CHECK_LYD(data3, data2);
+
+    lyd_free_all(data1);
+    lyd_free_all(data2);
+    lyd_free_all(data3);
+    lyd_free_all(diff);
+    lyd_free_all(rdiff);
+}
+
+static void
 test_keyless_list(void **state)
 {
     (void) state;
@@ -1753,6 +1813,7 @@ main(void)
         UTEST(test_userord_list2, setup),
         UTEST(test_userord_list3, setup),
         UTEST(test_userord_llist_reverse, setup),
+        UTEST(test_userord_nested_reverse, setup),
         UTEST(test_keyless_list, setup),
         UTEST(test_state_llist, setup),
         UTEST(test_wd, setup),

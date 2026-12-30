@@ -3282,6 +3282,35 @@ lyd_diff_rename_meta(struct lyd_node *node, const struct lys_module *mod, const 
 }
 
 /**
+ * @brief Reverse the user-ordered metadata of a deleted diff node.
+ *
+ * Descendants of a deleted subtree have no metadata with their original position. They are deleted one by one from
+ * the first, so each of them was the first instance when it was deleted.
+ *
+ * @param[in] node Diff node with the operation already changed to create.
+ * @param[in] mod Meta module.
+ * @param[in] orig_name Name of the meta with the original position.
+ * @param[in] name Name of the meta with the new position.
+ * @return LY_ERR value.
+ */
+static LY_ERR
+lyd_diff_reverse_delete_userord(struct lyd_node *node, const struct lys_module *mod, const char *orig_name,
+        const char *name)
+{
+    enum lyd_diff_op parent_op;
+
+    if (node->parent && !lyd_find_meta(node->meta, mod, orig_name)) {
+        /* the operation of the parent was already reversed */
+        LY_CHECK_RET(lyd_diff_get_op(node->parent, &parent_op, NULL));
+        if (parent_op == LYD_DIFF_OP_CREATE) {
+            return lyd_new_meta(LYD_CTX(node), node, mod, name, "", LYD_NEW_VAL_STORE_ONLY, NULL);
+        }
+    }
+
+    return lyd_diff_rename_meta(node, mod, orig_name, name);
+}
+
+/**
  * @brief Reverse all metadata diff meta.
  *
  * @param[in,out] diff Diff node with metadata diff to reverse.
@@ -3477,12 +3506,12 @@ lyd_diff_reverse_siblings_r(struct lyd_node *sibling, const struct lys_module *y
             /* reverse user-ordered metadata */
             if (lysc_is_userordered(iter->schema)) {
                 if (lysc_is_dup_inst_list(iter->schema)) {
-                    LY_CHECK_GOTO(rc = lyd_diff_rename_meta(iter, yang_mod, "orig-position", "position"), cleanup);
+                    LY_CHECK_GOTO(rc = lyd_diff_reverse_delete_userord(iter, yang_mod, "orig-position", "position"), cleanup);
                 } else if (iter->schema->nodetype == LYS_LEAFLIST) {
-                    LY_CHECK_GOTO(rc = lyd_diff_rename_meta(iter, yang_mod, "orig-value", "value"), cleanup);
+                    LY_CHECK_GOTO(rc = lyd_diff_reverse_delete_userord(iter, yang_mod, "orig-value", "value"), cleanup);
                 } else {
                     assert(iter->schema->nodetype == LYS_LIST);
-                    LY_CHECK_GOTO(rc = lyd_diff_rename_meta(iter, yang_mod, "orig-key", "key"), cleanup);
+                    LY_CHECK_GOTO(rc = lyd_diff_reverse_delete_userord(iter, yang_mod, "orig-key", "key"), cleanup);
                 }
             }
 
