@@ -95,6 +95,9 @@ test_node(void **state)
             "}"
         },
         {"anydata",  "{\"cbor-test:anydata-payload\":{\"nested-key\":\"value\"}}"},
+        {"anydata-leaflist", "{\"cbor-test:anydata-payload\":{\"nested-ll\":[\"a\",\"b\",\"c\"]}}"},
+        {"anydata-list", "{\"cbor-test:anydata-payload\":{\"nested-list\":[{\"k\":\"a\"},{\"k\":\"b\"}]}}"},
+        {"anydata-empty", "{\"cbor-test:anydata-payload\":{\"nested-empty\":[null]}}"},
         {"anydata-strict", "{\"cbor-test:anydata-payload\":{\"list-user\":[{\"key-id\":1,\"lf-name\":\"Alice\"}]}}"},
         {"anyxml",   "{\"cbor-test:anyxml-payload\":{\"xml-element\":\"text\"}}"},
         {"ll-str",      "{\"cbor-test:ll-str\":[\"val1\",\"val2\",\"val3\",\"val4\"]}"},
