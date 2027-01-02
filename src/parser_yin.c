@@ -3024,6 +3024,9 @@ yin_parse_deviate(struct lysp_yin_ctx *ctx, struct lysp_deviate **deviates)
     return ret;
 
 cleanup:
+    /* the type decides what members are freed */
+    d->mod = dev_mod;
+    lysp_deviate_free(ctx->xmlctx->ctx, d);
     free(d);
     return ret;
 }
