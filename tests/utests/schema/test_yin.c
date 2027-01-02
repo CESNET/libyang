@@ -3337,6 +3337,52 @@ test_deviate_elem(void **state)
     assert_int_equal(LY_EVALID, lys_parse_mem(UTEST_LYCTX, yin_data, LYS_IN_YIN, NULL));
     CHECK_LOG_CTX("Parsing module \"dev-mod\" failed.", NULL, 0);
     CHECK_LOG_CTX("Deviate of this type doesn't allow \"must\" as it's sub-element.", NULL, 1);
+
+    /* substatements parsed before the error must be freed */
+    yin_data =
+            "<module name=\"dev6\" xmlns=\"urn:ietf:params:xml:ns:yang:yin:1\">"
+            "  <namespace uri=\"urn:dev6\"/><prefix value=\"d\"/>"
+            "  <container name=\"target\"/>"
+            "  <deviation target-node=\"/d:target\">"
+            "    <deviate value=\"add\">"
+            "      <units name=\"u\"/><default value=\"1\"/><must condition=\"c\"/><unique tag=\"t\"/>"
+            "      <bogus/>"
+            "    </deviate>"
+            "  </deviation>"
+            "</module>";
+    assert_int_equal(LY_EVALID, lys_parse_mem(UTEST_LYCTX, yin_data, LYS_IN_YIN, NULL));
+    CHECK_LOG_CTX("Parsing module \"dev6\" failed.", NULL, 0);
+    CHECK_LOG_CTX("Unexpected sub-element \"bogus\" of \"deviate\" element.", NULL, 1);
+
+    yin_data =
+            "<module name=\"dev7\" xmlns=\"urn:ietf:params:xml:ns:yang:yin:1\">"
+            "  <namespace uri=\"urn:dev7\"/><prefix value=\"d\"/>"
+            "  <container name=\"target\"/>"
+            "  <deviation target-node=\"/d:target\">"
+            "    <deviate value=\"delete\">"
+            "      <units name=\"u\"/><default value=\"1\"/><must condition=\"c\"/><unique tag=\"t\"/>"
+            "      <bogus/>"
+            "    </deviate>"
+            "  </deviation>"
+            "</module>";
+    assert_int_equal(LY_EVALID, lys_parse_mem(UTEST_LYCTX, yin_data, LYS_IN_YIN, NULL));
+    CHECK_LOG_CTX("Parsing module \"dev7\" failed.", NULL, 0);
+    CHECK_LOG_CTX("Unexpected sub-element \"bogus\" of \"deviate\" element.", NULL, 1);
+
+    yin_data =
+            "<module name=\"dev8\" xmlns=\"urn:ietf:params:xml:ns:yang:yin:1\">"
+            "  <namespace uri=\"urn:dev8\"/><prefix value=\"d\"/>"
+            "  <container name=\"target\"/>"
+            "  <deviation target-node=\"/d:target\">"
+            "    <deviate value=\"replace\">"
+            "      <type name=\"string\"/><units name=\"u\"/><default value=\"1\"/>"
+            "      <bogus/>"
+            "    </deviate>"
+            "  </deviation>"
+            "</module>";
+    assert_int_equal(LY_EVALID, lys_parse_mem(UTEST_LYCTX, yin_data, LYS_IN_YIN, NULL));
+    CHECK_LOG_CTX("Parsing module \"dev8\" failed.", NULL, 0);
+    CHECK_LOG_CTX("Unexpected sub-element \"bogus\" of \"deviate\" element.", NULL, 1);
 }
 
 static void
